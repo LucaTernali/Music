@@ -88,7 +88,7 @@ struct DiscoTabella: View {
             }
         }
         .font(.body.weight(.semibold))      // un po' più grande dei dati (.callout)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.vinile)
         .padding(.vertical, 8)
         .background {
             // fondo pieno, così le righe che scorrono sotto non si vedono attraverso

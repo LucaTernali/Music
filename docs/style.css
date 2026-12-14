@@ -254,3 +254,5 @@ body.wide .list .nw{white-space:nowrap}
 .list tbody tr.empty-row{cursor:default}
 .list tbody tr.empty-row:hover{background:none}
 .list tbody tr.empty-row td{padding:40px 12px;text-align:center;color:var(--muted);white-space:normal}
+/* Titoli dei filtri e delle colonne in rosso (più scuro nel tema chiaro, più chiaro nello scuro) */
+.filters label,.list th{color:var(--red-ink)}
