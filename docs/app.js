@@ -303,7 +303,8 @@ function renderDischi() {
   if (sort === 'anno') list.sort((a, b) => (a.anno ?? 9999) - (b.anno ?? 9999));
 
   const attivi = FILTRI.some((id) => $(id).value) || q;
-  $('#f-reset').hidden = !FILTRI.some((id) => $(id).value);
+  // Il pulsante resta sempre al suo posto (solo invisibile), così i filtri non si spostano
+  $('#f-reset').style.visibility = FILTRI.some((id) => $(id).value) ? 'visible' : 'hidden';
   $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi` : '';
   $('#n-dischi').textContent = dischi.length || '';
   $('#dischi-empty').hidden = list.length > 0;

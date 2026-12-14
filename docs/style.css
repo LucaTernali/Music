@@ -221,3 +221,32 @@ body.wide .list .nw{white-space:nowrap}
   body.wide #dischi-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
   body.wide .version{display:none}
 }
+
+/* ---------- Niente salti quando si filtra ---------- */
+/* Conteggio con spazio fisso: comparendo non sposta i filtri */
+.filters #f-count{min-width:17ch;min-height:1.55em;text-align:right;white-space:nowrap}
+@media(max-width:600px){.filters #f-count{min-width:0;text-align:left}}
+@media(min-width:700px){
+  /* Colonne con larghezza fissa: non cambiano in base ai dischi mostrati */
+  body.wide .list{table-layout:fixed}
+  body.wide .list th:nth-child(1){width:56px}
+  body.wide .list th:nth-child(2){width:9%}    /* Artista */
+  body.wide .list th:nth-child(3){width:10%}   /* Album */
+  body.wide .list th:nth-child(4){width:4%}    /* Anno */
+  body.wide .list th:nth-child(5){width:6.5%}  /* Genere */
+  body.wide .list th:nth-child(6){width:6.5%}  /* Formato */
+  body.wide .list th:nth-child(7){width:7.5%}  /* Etichetta */
+  body.wide .list th:nth-child(8){width:6.5%}  /* Stato */
+  body.wide .list th:nth-child(9){width:7%}  /* Nuovo/Usato */
+  body.wide .list th:nth-child(10){width:7%} /* Condizioni */
+  body.wide .list th:nth-child(11){width:6.5%} /* Acquistato il */
+  body.wide .list th:nth-child(12){width:6%}   /* Prezzo */
+  body.wide .list th:nth-child(13){width:10%}  /* Note */
+  body.wide .list th:nth-child(14){width:8%}   /* Posizione */
+  body.wide .list th:nth-child(15){width:5.5%} /* N. catalogo */
+  body.wide .list td{overflow:hidden}
+  body.wide .list th{overflow-wrap:break-word}
+  body.wide .list .c-art,body.wide .list .c-alb,body.wide .list .c-note{min-width:0;max-width:none}
+  /* La barra di scorrimento tiene sempre il suo spazio, anche con pochi dischi */
+  body.wide #dischi-list{scrollbar-gutter:stable}
+}
