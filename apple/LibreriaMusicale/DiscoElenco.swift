@@ -41,8 +41,8 @@ struct DiscoTabella: View {
         Colonna(titolo: "Formato", larghezza: 96) { $0.formato },
         Colonna(titolo: "Etichetta", larghezza: 130) { $0.etichetta ?? "" },
         Colonna(titolo: "Stato", larghezza: 96) { $0.stato },
-        Colonna(titolo: "Nuovo/Usato", larghezza: 96) { $0.statoAcquisto ?? "" },
-        Colonna(titolo: "Condizioni", larghezza: 96) { $0.condizioni ?? "" },
+        Colonna(titolo: "Nuovo/Usato", larghezza: 112) { $0.statoAcquisto ?? "" },
+        Colonna(titolo: "Condizioni", larghezza: 104) { $0.condizioni ?? "" },
         Colonna(titolo: "Acquistato il", larghezza: 110) { Fmt.data($0.dataAcquisto) },
         Colonna(titolo: "Prezzo", larghezza: 84, destra: true) { Fmt.prezzo($0.prezzo) },
         Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.note ?? "" },
@@ -50,6 +50,11 @@ struct DiscoTabella: View {
         Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
     ]
     private let larghezzaCopertina: CGFloat = 52
+    #if os(macOS)
+    private static let fontTitoli = Font.system(size: 15, weight: .semibold)
+    #else
+    private static let fontTitoli = Font.headline
+    #endif
     private var larghezzaTotale: CGFloat {
         larghezzaCopertina + colonne.reduce(0) { $0 + $1.larghezza } + 12 * CGFloat(colonne.count)
     }
@@ -84,10 +89,12 @@ struct DiscoTabella: View {
             Color.clear.frame(width: larghezzaCopertina, height: 1)
             ForEach(colonne, id: \.titolo) { c in
                 Text(c.titolo)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .frame(width: c.larghezza, alignment: c.destra ? .trailing : .leading)
             }
         }
-        .font(.body.weight(.semibold))      // un po' più grande dei dati (.callout)
+        .font(Self.fontTitoli)              // più grande dei dati (.callout)
         .foregroundStyle(Color.vinile)
         .padding(.vertical, 8)
         .background {
