@@ -150,3 +150,8 @@ dialog form{padding:24px;display:grid;gap:14px}
 .filters #f-count{margin-left:auto;font-size:14px;align-self:center}
 @media(max-width:600px){.filters label{flex:1 1 40%}.filters #f-count{margin-left:0}}
 @media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}}
+
+/* ---------- Pulsanti intestazione ---------- */
+.head-actions{display:flex;gap:8px;margin-bottom:12px}
+.head .head-actions .ghost{margin-bottom:0}
+.head .ghost:disabled{opacity:.6;cursor:progress}

@@ -87,6 +87,89 @@ $('#auth-form').addEventListener('submit', async (e) => {
 
 $('#logout').addEventListener('click', () => sb.auth.signOut());
 
+// ---------------- Backup ----------------
+// Un file zip con: dischi.csv e concerti.csv (si aprono con Excel), la cartella copertine/
+// con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
+const COLONNE_DISCHI = [
+  ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
+  ['etichetta', 'Etichetta'], ['numero_catalogo', 'N. catalogo'], ['condizioni', 'Condizioni'],
+  ['posizione', 'Posizione'], ['prezzo', 'Prezzo'], ['data_acquisto', 'Data acquisto'],
+  ['file_copertina', 'File copertina'], ['note', 'Note'],
+];
+const COLONNE_CONCERTI = [
+  ['artista', 'Artista'], ['data', 'Data'], ['ora', 'Ora'], ['luogo', 'Luogo'], ['citta', 'Città'],
+  ['biglietto', 'Biglietto'], ['prezzo', 'Prezzo'], ['note', 'Note'],
+];
+
+// CSV con ";" e BOM: Excel in italiano lo apre direttamente con accenti e colonne giuste.
+function toCSV(rows, cols) {
+  const cell = (v) => {
+    if (v == null) return '';
+    const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [cols.map((c) => c[1]).join(';'), ...rows.map((r) => cols.map((c) => cell(r[c[0]])).join(';'))];
+  return '\uFEFF' + lines.join('\r\n');
+}
+
+function safeName(s) {
+  return s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'disco';
+}
+
+$('#backup').addEventListener('click', async () => {
+  const btn = $('#backup');
+  btn.disabled = true;
+  try {
+    toast('Preparo il backup…');
+    const { default: JSZip } = await import('./vendor/jszip.js');
+    // Dati freschi dal database, non quelli in pagina
+    const [d, c] = await Promise.all([
+      sb.from('dischi').select('*').order('artista'),
+      sb.from('concerti').select('*').order('data'),
+    ]);
+    if (d.error || c.error) throw d.error || c.error;
+    const zip = new JSZip();
+    const usati = new Set();
+    const conCopertina = d.data.filter((x) => x.copertina_path);
+    let fatte = 0, mancanti = 0;
+    const righe = [];
+    for (const disco of d.data) {
+      const riga = { ...disco, file_copertina: '' };
+      if (disco.copertina_path) {
+        let nome = safeName(`${disco.artista} - ${disco.titolo}`);
+        if (usati.has(nome)) nome += ' ' + disco.id.slice(0, 8);
+        usati.add(nome);
+        const { data: blob, error } = await sb.storage.from('copertine').download(disco.copertina_path);
+        if (error || !blob) mancanti++;
+        else {
+          riga.file_copertina = `copertine/${nome}.jpg`;
+          zip.file(riga.file_copertina, blob);
+        }
+        fatte++;
+        $('#toast').textContent = `Scarico le copertine… ${fatte} di ${conCopertina.length}`;
+      }
+      righe.push(riga);
+    }
+    zip.file('dischi.csv', toCSV(righe, COLONNE_DISCHI));
+    zip.file('concerti.csv', toCSV(c.data, COLONNE_CONCERTI));
+    zip.file('backup.json', JSON.stringify({ creato: new Date().toISOString(), dischi: righe, concerti: c.data }, null, 2));
+    $('#toast').textContent = 'Creo il file zip…';
+    const out = await zip.generateAsync({ type: 'blob' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(out);
+    a.download = `Music-backup-${todayISO()}.zip`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast(mancanti ? `Backup scaricato (${mancanti} copertine non trovate)` : `Backup scaricato: ${righe.length} ${righe.length === 1 ? 'disco' : 'dischi'}, ${c.data.length} ${c.data.length === 1 ? 'concerto' : 'concerti'}`);
+  } catch (err) {
+    toast('Backup non riuscito: ' + errText(err));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 sb.auth.onAuthStateChange((_event, session) => {
   const newUser = session?.user ?? null;
   if (newUser?.id === user?.id) return;
