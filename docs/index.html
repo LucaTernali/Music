@@ -172,7 +172,32 @@
   </form>
 </dialog>
 
-<!-- ============ Dialog concerto ============ -->
+<!-- ============ Scheda concerto (sola lettura) ============ -->
+<dialog id="dlg-view-concerto">
+  <div class="view">
+    <div class="view-body gig-view">
+      <div class="view-date" id="vc-date"></div>
+      <div class="view-info">
+        <p class="view-artista" id="vc-when"></p>
+        <h2 id="vc-artista"></h2>
+        <p class="view-sub" id="vc-where"></p>
+        <div class="tags" id="vc-tags"></div>
+        <dl class="view-dl" id="vc-dl"></dl>
+      </div>
+    </div>
+    <section class="view-note" id="vc-note-box">
+      <h3>Note</h3>
+      <p id="vc-note"></p>
+    </section>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost" data-close>Chiudi</button>
+      <button type="button" class="primary" id="vc-edit">Modifica</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ Dialog concerto (modifica) ============ -->
 <dialog id="dlg-concerto">
   <form id="form-concerto" method="dialog">
     <h2 id="dlg-concerto-title">Nuovo concerto</h2>

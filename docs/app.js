@@ -548,12 +548,55 @@ function renderConcerti() {
 
 $('#tab-concerti').addEventListener('click', (e) => {
   const g = e.target.closest('.gig');
-  if (g) openConcerto(concerti.find((c) => c.id === g.dataset.id));
+  if (g) viewConcerto(concerti.find((c) => c.id === g.dataset.id));
+});
+
+// ---- Scheda concerto in sola lettura: si entra in modifica solo con "Modifica" ----
+let viewingConcerto = null;
+function viewConcerto(c) {
+  if (!c) return;
+  viewingConcerto = c;
+  const d = parseDate(c.data);
+  const days = Math.round((d - parseDate(todayISO())) / 86400000);
+  const when = days === 0 ? 'Oggi' : days === 1 ? 'Domani' : days > 1 ? `Tra ${days} giorni` : days === -1 ? 'Ieri' : `${-days} giorni fa`;
+  const cls = c.biglietto === 'Acquistato' ? 'ok' : c.biglietto === 'Da comprare' ? 'todo' : 'na';
+  $('#vc-date').innerHTML = `<span>${esc(d.toLocaleDateString('it-IT', { weekday: 'long' }))}</span>
+    <b>${d.getDate()}</b><span>${esc(d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }))}</span>
+    ${c.ora ? `<span class="ora">ore ${esc(c.ora.slice(0, 5))}</span>` : ''}`;
+  $('#vc-when').textContent = when;
+  $('#vc-artista').textContent = c.artista;
+  $('#vc-where').textContent = [c.luogo, c.citta].filter(Boolean).join(', ') || 'Luogo da definire';
+  $('#vc-tags').innerHTML = `<span class="ticket ${cls}">Biglietto: ${esc(c.biglietto)}</span>`;
+  const campi = [
+    ['Data', d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })],
+    ['Ora', c.ora ? c.ora.slice(0, 5) : ''], ['Luogo', c.luogo], ['Città', c.citta],
+    ['Prezzo', c.prezzo == null ? '' : c.prezzo.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })],
+  ].filter(([, v]) => v);
+  $('#vc-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('#vc-note-box').hidden = !c.note;
+  $('#vc-note').textContent = c.note ?? '';
+  const dlg = $('#dlg-view-concerto');
+  dlg.showModal();
+  dlg.scrollTop = 0;
+}
+$('#vc-edit').addEventListener('click', () => {
+  const c = viewingConcerto;
+  $('#dlg-view-concerto').close();
+  openConcerto(c);
+});
+
+// Chiudendo la modifica di un concerto esistente (Annulla, Esc o Salva) si torna alla sua scheda aggiornata.
+let skipReturnToConcerto = false;
+$('#dlg-concerto').addEventListener('close', () => {
+  const back = !skipReturnToConcerto && editingConcerto && concerti.find((x) => x.id === editingConcerto.id);
+  skipReturnToConcerto = false;
+  if (back) viewConcerto(back);
 });
 $('#add-concerto').addEventListener('click', () => openConcerto(null));
 
 function openConcerto(c) {
   editingConcerto = c;
+  skipReturnToConcerto = false;
   fc.reset();
   $('#concerto-msg').textContent = '';
   $('#dlg-concerto-title').textContent = c ? 'Modifica concerto' : 'Nuovo concerto';
@@ -587,6 +630,7 @@ fc.addEventListener('submit', async (e) => {
 
 $('#del-concerto').addEventListener('click', async () => {
   if (!armedDelete('#del-concerto')) return;
+  skipReturnToConcerto = true;
   const { error } = await sb.from('concerti').delete().eq('id', editingConcerto.id);
   if (error) { $('#concerto-msg').textContent = errText(error); return; }
   concerti = concerti.filter((x) => x.id !== editingConcerto.id);

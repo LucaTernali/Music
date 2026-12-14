@@ -174,3 +174,13 @@ dialog form{padding:24px;display:grid;gap:14px}
 .view-note h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--muted)}
 .view-note p{margin:0;white-space:pre-line}
 @media(max-width:600px){.view-body{grid-template-columns:1fr}.view-cover{max-width:260px}}
+
+/* ---------- Scheda concerto ---------- */
+#dlg-view-concerto{width:min(720px,calc(100vw - 24px))}
+.gig-view{grid-template-columns:minmax(0,200px) minmax(0,1fr)}
+.view-date{background:var(--ink);color:var(--bg);border-radius:14px;padding:22px 12px;text-align:center;display:grid;gap:2px;line-height:1.15}
+.view-date b{font:800 72px/1 Archivo,sans-serif}
+.view-date span{text-transform:capitalize;font-size:15px}
+.view-date .ora{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);font-weight:600;text-transform:none}
+.view-info .ticket{font-size:13px;padding:5px 12px;justify-self:start}
+@media(max-width:600px){.gig-view{grid-template-columns:1fr}.view-date{max-width:none;grid-auto-flow:row}.view-date b{font-size:56px}}

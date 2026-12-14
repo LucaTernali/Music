@@ -2,7 +2,8 @@ import SwiftUI
 
 struct ConcertiView: View {
     @Environment(Store.self) private var store
-    @State private var editing: Concerto?
+    @State private var editing: Concerto?    // nuovo concerto
+    @State private var viewing: Concerto?    // scheda in sola lettura
 
     private var prossimi: [Concerto] {
         store.concerti.filter { $0.data >= DateText.today }
@@ -20,13 +21,13 @@ struct ConcertiView: View {
                         Text("Nessun concerto in programma.").foregroundStyle(.secondary)
                     }
                     ForEach(prossimi) { c in
-                        Button { editing = c } label: { ConcertoRow(concerto: c) }.buttonStyle(.plain)
+                        Button { viewing = c } label: { ConcertoRow(concerto: c) }.buttonStyle(.plain)
                     }
                 }
                 if !passati.isEmpty {
                     Section("Concerti passati (\(passati.count))") {
                         ForEach(passati) { c in
-                            Button { editing = c } label: { ConcertoRow(concerto: c) }
+                            Button { viewing = c } label: { ConcertoRow(concerto: c) }
                                 .buttonStyle(.plain).opacity(0.6)
                         }
                     }
@@ -40,6 +41,7 @@ struct ConcertiView: View {
                 }
             }
             .sheet(item: $editing) { ConcertoEditView(concerto: $0) }
+            .sheet(item: $viewing) { ConcertoDetailView(concertoID: $0.id) }
         }
     }
 }
