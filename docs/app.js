@@ -186,6 +186,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   $('#tab-dischi').hidden = name !== 'dischi';
   $('#tab-concerti').hidden = name !== 'concerti';
+  document.body.classList.toggle('wide', name === 'dischi' && vista === 'elenco');
   if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
 }
 for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
@@ -289,20 +290,22 @@ function renderDischi() {
       <td class="c-cover"><div class="cover">${coverHTML(d)}</div></td>
       <td class="c-art">${esc(d.artista)}</td>
       <td class="c-alb">${esc(d.titolo)}</td>
-      <td>${esc(d.anno ?? '')}</td>
+      <td class="nw">${esc(d.anno ?? '')}</td>
       <td>${esc(d.genere ?? '')}</td>
       <td>${esc(d.formato)}</td>
       <td>${esc(d.etichetta ?? '')}</td>
       <td>${esc(d.stato_acquisto ?? '')}</td>
       <td>${esc(d.condizioni ?? '')}</td>
-      <td>${esc(fmtData(d.data_acquisto))}</td>
-      <td class="num">${esc(fmtPrezzo(d.prezzo))}</td>
+      <td class="nw">${esc(fmtData(d.data_acquisto))}</td>
+      <td class="num nw">${esc(fmtPrezzo(d.prezzo))}</td>
       <td>${esc(d.posizione ?? '')}</td>
-      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
+      <td class="dim nw">${esc(d.numero_catalogo ?? '')}</td>
       <td class="c-note">${esc(d.note ?? '')}</td>
     </tr>`).join('');
   $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
   $('#dischi-grid').hidden = vista !== 'griglia';
+  // L'elenco usa tutta la larghezza della finestra (solo nella scheda Dischi)
+  document.body.classList.toggle('wide', vista === 'elenco' && !$('#tab-dischi').hidden);
 
   $('#dischi-grid').innerHTML = list.map((d) => `
     <button class="card" data-id="${esc(d.id)}">
