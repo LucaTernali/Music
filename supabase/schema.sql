@@ -31,6 +31,10 @@ create table if not exists public.dischi (
 alter table public.dischi add column if not exists stato_acquisto text
   check (stato_acquisto in ('Nuovo','Usato'));
 
+-- Stato del disco: in collezione, nella lista dei desideri o solo tenuto d'occhio
+alter table public.dischi add column if not exists stato text not null default 'Acquistato'
+  check (stato in ('Acquistato','Desiderato','Osservato'));
+
 create index if not exists dischi_user_idx    on public.dischi (user_id);
 create index if not exists dischi_artista_idx on public.dischi (user_id, artista);
 

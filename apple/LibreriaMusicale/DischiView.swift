@@ -16,6 +16,7 @@ struct DischiView: View {
     @Environment(Store.self) private var store
     @State private var search = ""
     @State private var formato: String? = nil
+    @State private var stato: String? = nil
     @State private var artista: String? = nil
     @State private var anno: Int? = nil
     @State private var genere: String? = nil
@@ -34,6 +35,7 @@ struct DischiView: View {
         let q = search.trimmingCharacters(in: .whitespaces)
         var list = store.dischi.filter { d in
             (formato == nil || d.formato == formato) &&
+            (stato == nil || d.stato == stato) &&
             (artista == nil || d.artista == artista) &&
             (anno == nil || d.anno == anno) &&
             (genere == nil || d.genere == genere) &&
@@ -52,7 +54,7 @@ struct DischiView: View {
         return list
     }
 
-    private var filtriAttivi: Bool { formato != nil || artista != nil || anno != nil || genere != nil }
+    private var filtriAttivi: Bool { formato != nil || stato != nil || artista != nil || anno != nil || genere != nil }
 
     // Valori presenti nella collezione, per i menu dei filtri
     private var artisti: [String] {
@@ -130,10 +132,15 @@ struct DischiView: View {
                             ForEach(Formato.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
                         }
                         .pickerStyle(.menu)
+                        Picker("Stato", selection: $stato) {
+                            Text("Tutti gli stati").tag(String?.none)
+                            ForEach(StatoDisco.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
+                        }
+                        .pickerStyle(.menu)
                         if filtriAttivi {
                             Divider()
                             Button("Azzera filtri", role: .destructive) {
-                                artista = nil; anno = nil; genere = nil; formato = nil
+                                artista = nil; anno = nil; genere = nil; formato = nil; stato = nil
                             }
                         }
                         Divider()
@@ -269,6 +276,9 @@ struct DiscoEditView: View {
                         ForEach(Formato.allCases) { Text($0.rawValue).tag($0.rawValue) }
                     }
                     SuggestField(title: "Etichetta", text: $disco.etichetta.orEmpty, suggestions: store.etichetteUsate)
+                    Picker("Stato", selection: $disco.stato) {
+                        ForEach(StatoDisco.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                    }
                     TextField("N. catalogo", text: $disco.numeroCatalogo.orEmpty)
                     SuggestField(title: "Genere", text: $disco.genere.orEmpty, suggestions: store.generiUsati)
                 }

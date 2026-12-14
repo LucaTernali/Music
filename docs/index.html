@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.14-13">
+<link rel="stylesheet" href="style.css?v=2026.12.14-14">
 </head>
 <body>
 
@@ -88,6 +88,7 @@
         <label>Anno <select id="f-anno"></select></label>
         <label>Genere <select id="f-genere"></select></label>
         <label>Formato <select id="f-formato"></select></label>
+        <label>Stato <select id="f-stato"></select></label>
         <button type="button" class="link" id="f-reset" hidden>Azzera filtri</button>
         <span id="f-count" class="muted"></span>
       </div>
@@ -96,7 +97,7 @@
         <table class="list">
           <thead><tr>
             <th class="c-cover"><span class="sr">Copertina</span></th>
-            <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>Nuovo/Usato</th><th>Condizioni</th>
+            <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>Stato</th><th>Nuovo/Usato</th><th>Condizioni</th>
             <th>Acquistato il</th><th class="num">Prezzo</th><th class="c-note">Note</th><th>Posizione</th><th>N. catalogo</th>
           </tr></thead>
           <tbody id="dischi-rows"></tbody>
@@ -119,7 +120,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.14-13</p>
+  <p class="version">Versione 2026.12.14-14</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -162,6 +163,7 @@
       <label>Anno <input name="anno" type="number" min="1880" max="2100" inputmode="numeric"></label>
       <label>Formato <select name="formato"></select></label>
       <label>Etichetta <input name="etichetta" list="etichette" autocomplete="off"></label>
+      <label>Stato <select name="stato"></select></label>
       <label>N. catalogo <input name="numero_catalogo"></label>
       <label>Genere <input name="genere" list="generi" autocomplete="off"></label>
       <label>Condizioni <select name="condizioni"></select></label>
@@ -235,6 +237,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.14-13"></script>
+<script type="module" src="app.js?v=2026.12.14-14"></script>
 </body>
 </html>

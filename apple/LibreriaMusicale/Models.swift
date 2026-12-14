@@ -17,6 +17,12 @@ enum StatoAcquisto: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// In collezione, nella lista dei desideri o solo tenuto d'occhio
+enum StatoDisco: String, CaseIterable, Identifiable {
+    case acquistato = "Acquistato", desiderato = "Desiderato", osservato = "Osservato"
+    var id: String { rawValue }
+}
+
 enum StatoBiglietto: String, CaseIterable, Identifiable {
     case daComprare = "Da comprare", acquistato = "Acquistato", nonServe = "Non serve"
     var id: String { rawValue }
@@ -52,12 +58,13 @@ struct Disco: Codable, Identifiable, Hashable {
     var prezzo: Double?
     var dataAcquisto: String?
     var statoAcquisto: String?
+    var stato = StatoDisco.acquistato.rawValue
     var copertinaPath: String?
     var note: String?
     var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note
+        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato
         case numeroCatalogo = "numero_catalogo"
         case dataAcquisto = "data_acquisto"
         case statoAcquisto = "stato_acquisto"
@@ -81,6 +88,7 @@ struct Disco: Codable, Identifiable, Hashable {
         try c.encode(prezzo, forKey: .prezzo)
         try c.encode(dataAcquisto.nilIfBlank, forKey: .dataAcquisto)
         try c.encode(statoAcquisto.nilIfBlank, forKey: .statoAcquisto)
+        try c.encode(stato, forKey: .stato)
         try c.encode(copertinaPath, forKey: .copertinaPath)
         try c.encode(note.nilIfBlank, forKey: .note)
     }

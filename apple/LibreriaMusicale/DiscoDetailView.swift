@@ -84,12 +84,14 @@ struct DiscoDetailView: View {
             if !sotto.isEmpty { Text(sotto).font(.title3).foregroundStyle(.secondary) }
             HStack(spacing: 6) {
                 Tag(text: d.formato, accent: true)
+                if d.stato != StatoDisco.acquistato.rawValue { Tag(text: d.stato) }
                 if let c = d.condizioni { Tag(text: c) }
                 if let s = d.statoAcquisto { Tag(text: s) }
             }
             .padding(.bottom, 6)
             Divider()
             let campi = [
+                Campo(nome: "Stato", valore: d.stato),
                 Campo(nome: "Etichetta", valore: d.etichetta),
                 Campo(nome: "N. catalogo", valore: d.numeroCatalogo),
                 Campo(nome: "Posizione", valore: d.posizione),

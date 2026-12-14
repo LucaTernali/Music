@@ -6,6 +6,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Altro'];
 const CONDIZIONI = ['Mint', 'Near Mint', 'VG+', 'VG', 'Good', 'Fair', 'Poor'];
 const STATO_ACQUISTO = ['Nuovo', 'Usato'];
+const STATI = ['Acquistato', 'Desiderato', 'Osservato'];
 const BIGLIETTO = ['Da comprare', 'Acquistato', 'Non serve'];
 
 const $ = (s) => document.querySelector(s);
@@ -115,7 +116,7 @@ mostraTema();
 // con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
-  ['etichetta', 'Etichetta'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
+  ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['note', 'Note'], ['posizione', 'Posizione'],
   ['numero_catalogo', 'N. catalogo'], ['file_copertina', 'File copertina'],
 ];
@@ -238,7 +239,7 @@ async function refreshCoverUrls() {
 }
 
 // ---------------- Dischi ----------------
-const FILTRI = ['#f-artista', '#f-anno', '#f-genere', '#f-formato'];
+const FILTRI = ['#f-artista', '#f-anno', '#f-genere', '#f-formato', '#f-stato'];
 for (const id of ['#q', '#f-sort', ...FILTRI]) $(id).addEventListener('input', renderDischi);
 $('#f-reset').addEventListener('click', () => {
   for (const id of FILTRI) $(id).value = '';
@@ -259,6 +260,7 @@ function refreshFilters() {
   fillFilter('#f-anno', uniq(dischi.map((d) => d.anno)).sort((a, b) => b - a), 'Tutti');
   fillFilter('#f-genere', uniq(dischi.map((d) => d.genere)).sort(coll.compare), 'Tutti');
   fillFilter('#f-formato', FORMATI.filter((f) => dischi.some((d) => d.formato === f)), 'Tutti');
+  fillFilter('#f-stato', STATI, 'Tutti');
 }
 
 function coverHTML(d) {
@@ -286,13 +288,14 @@ function fillSuggestions() {
 function renderDischi() {
   const q = $('#q').value.trim().toLowerCase();
   refreshFilters();
-  const fa = $('#f-artista').value, fy = $('#f-anno').value, fg = $('#f-genere').value, ff = $('#f-formato').value;
+  const fa = $('#f-artista').value, fy = $('#f-anno').value, fg = $('#f-genere').value, ff = $('#f-formato').value, fs = $('#f-stato').value;
   const sort = $('#f-sort').value;
   let list = dischi.filter((d) =>
     (!fa || d.artista === fa) &&
     (!fy || String(d.anno) === fy) &&
     (!fg || d.genere === fg) &&
     (!ff || d.formato === ff) &&
+    (!fs || (d.stato ?? 'Acquistato') === fs) &&
     (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
   const coll = new Intl.Collator('it', { sensitivity: 'base' });
   if (sort === 'artista') list.sort((a, b) => coll.compare(a.artista, b.artista) || (a.anno ?? 0) - (b.anno ?? 0));
@@ -316,6 +319,7 @@ function renderDischi() {
       <td>${esc(d.genere ?? '')}</td>
       <td>${esc(d.formato)}</td>
       <td>${esc(d.etichetta ?? '')}</td>
+      <td class="nw">${esc(d.stato ?? '')}</td>
       <td>${esc(d.stato_acquisto ?? '')}</td>
       <td>${esc(d.condizioni ?? '')}</td>
       <td class="nw">${esc(fmtData(d.data_acquisto))}</td>
@@ -371,6 +375,7 @@ const fd = $('#form-disco');
 fd.formato.innerHTML = opts(FORMATI);
 fd.condizioni.innerHTML = opts(CONDIZIONI, '—');
 fd.stato_acquisto.innerHTML = opts(STATO_ACQUISTO, '—');
+fd.stato.innerHTML = opts(STATI);
 let editingDisco = null;
 let newCoverBlob = null;
 let removeCover = false;
@@ -388,11 +393,12 @@ function viewDisco(d) {
   $('#view-sub').textContent = [d.anno, d.genere].filter(Boolean).join(' · ');
   $('#view-tags').innerHTML = [
     `<span class="tag fmt">${esc(d.formato)}</span>`,
+    d.stato && d.stato !== 'Acquistato' ? `<span class="tag">${esc(d.stato)}</span>` : '',
     d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : '',
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
   ].join('');
   const campi = [
-    ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
+    ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
     ['Prezzo pagato', fmtPrezzo(d.prezzo)], ['Acquistato il', fmtData(d.data_acquisto)], ['Comprato', d.stato_acquisto],
   ].filter(([, v]) => v);
   $('#view-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
@@ -427,7 +433,7 @@ function openDisco(d) {
   $('#disco-msg').textContent = '';
   $('#dlg-disco-title').textContent = d ? 'Modifica disco' : 'Nuovo disco';
   for (const el of fd.elements) if (el.name && d) el.value = d[el.name] ?? '';
-  if (!d) fd.formato.value = 'Vinile LP';
+  if (!d) { fd.formato.value = 'Vinile LP'; fd.stato.value = 'Acquistato'; }
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
   resetDelete('#del-disco', !d);
