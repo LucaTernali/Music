@@ -1,0 +1,352 @@
+import SwiftUI
+import PhotosUI
+
+enum Vista: String, CaseIterable, Identifiable {
+    case griglia = "Griglia", elenco = "Elenco"
+    var id: String { rawValue }
+    var icon: String { self == .griglia ? "square.grid.2x2" : "list.bullet" }
+}
+
+enum Ordine: String, CaseIterable, Identifiable {
+    case artista = "Artista A–Z", recenti = "Aggiunti di recente", anno = "Anno"
+    var id: String { rawValue }
+}
+
+struct DischiView: View {
+    @Environment(Store.self) private var store
+    @State private var search = ""
+    @State private var formato: String? = nil
+    @State private var artista: String? = nil
+    @State private var anno: Int? = nil
+    @State private var genere: String? = nil
+    @State private var ordine = Ordine.artista
+    @State private var editing: Disco?
+    @AppStorage("vistaDischi") private var vista = Vista.griglia
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var compatto: Bool { sizeClass == .compact }
+    #else
+    private let compatto = false
+    #endif
+
+    private var filtered: [Disco] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        var list = store.dischi.filter { d in
+            (formato == nil || d.formato == formato) &&
+            (artista == nil || d.artista == artista) &&
+            (anno == nil || d.anno == anno) &&
+            (genere == nil || d.genere == genere) &&
+            (q.isEmpty || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.numeroCatalogo, d.posizione]
+                .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) })
+        }
+        switch ordine {
+        case .artista:
+            list.sort { a, b in
+                let c = a.artista.localizedCaseInsensitiveCompare(b.artista)
+                return c == .orderedSame ? (a.anno ?? 0) < (b.anno ?? 0) : c == .orderedAscending
+            }
+        case .recenti: list.sort { ($0.createdAt ?? "") > ($1.createdAt ?? "") }
+        case .anno:    list.sort { ($0.anno ?? 9999) < ($1.anno ?? 9999) }
+        }
+        return list
+    }
+
+    private var filtriAttivi: Bool { formato != nil || artista != nil || anno != nil || genere != nil }
+
+    // Valori presenti nella collezione, per i menu dei filtri
+    private var artisti: [String] {
+        Array(Set(store.dischi.map(\.artista))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+    private var anni: [Int] { Array(Set(store.dischi.compactMap(\.anno))).sorted(by: >) }
+    private var generi: [String] {
+        Array(Set(store.dischi.compactMap { $0.genere.nilIfBlank })).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                switch vista {
+                case .griglia:
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18)], spacing: 22) {
+                        ForEach(filtered) { d in
+                            Button { editing = d } label: { DiscoCard(disco: d) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding()
+                case .elenco:
+                    if !filtered.isEmpty {
+                        if compatto {
+                            DiscoElencoCompatto(dischi: filtered) { editing = $0 }
+                        } else {
+                            DiscoTabella(dischi: filtered) { editing = $0 }
+                        }
+                    }
+                }
+                if filtered.isEmpty {
+                    ContentUnavailableView(
+                        store.dischi.isEmpty ? "Nessun disco" : "Nessun risultato",
+                        systemImage: "opticaldisc",
+                        description: Text(store.dischi.isEmpty ? "Aggiungi il primo con il pulsante +." : "Prova un'altra ricerca.")
+                    )
+                }
+            }
+            .navigationTitle(filtriAttivi || !search.isEmpty
+                             ? "Dischi (\(filtered.count) di \(store.dischi.count))"
+                             : "Dischi (\(store.dischi.count))")
+            .searchable(text: $search, prompt: "Artista, titolo, etichetta, note…")
+            .refreshable { await store.loadAll() }
+            .toolbar {
+                ToolbarItem {
+                    Picker("Vista", selection: $vista) {
+                        ForEach(Vista.allCases) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Griglia o elenco")
+                }
+                ToolbarItem {
+                    Menu {
+                        Picker("Artista", selection: $artista) {
+                            Text("Tutti gli artisti").tag(String?.none)
+                            ForEach(artisti, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        .pickerStyle(.menu)
+                        Picker("Anno", selection: $anno) {
+                            Text("Tutti gli anni").tag(Int?.none)
+                            ForEach(anni, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
+                        }
+                        .pickerStyle(.menu)
+                        Picker("Genere", selection: $genere) {
+                            Text("Tutti i generi").tag(String?.none)
+                            ForEach(generi, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        .pickerStyle(.menu)
+                        Picker("Formato", selection: $formato) {
+                            Text("Tutti i formati").tag(String?.none)
+                            ForEach(Formato.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
+                        }
+                        .pickerStyle(.menu)
+                        if filtriAttivi {
+                            Divider()
+                            Button("Azzera filtri", role: .destructive) {
+                                artista = nil; anno = nil; genere = nil; formato = nil
+                            }
+                        }
+                        Divider()
+                        Picker("Ordina", selection: $ordine) {
+                            ForEach(Ordine.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                    } label: {
+                        Label("Filtri", systemImage: filtriAttivi
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                }
+                ToolbarItem {
+                    Button { editing = Disco() } label: { Label("Aggiungi disco", systemImage: "plus") }
+                }
+                ToolbarItem {
+                    Button { Task { await store.signOut() } } label: { Label("Esci", systemImage: "rectangle.portrait.and.arrow.right") }
+                }
+            }
+            .sheet(item: $editing) { DiscoEditView(disco: $0) }
+        }
+    }
+}
+
+struct DiscoCard: View {
+    @Environment(Store.self) private var store
+    let disco: Disco
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Cover(url: disco.copertinaPath.flatMap { store.coverURLs[$0] }, seed: disco.artista + disco.titolo)
+            Text(disco.artista).font(.headline).lineLimit(1)
+            Text(disco.titolo + (disco.anno.map { " · \($0)" } ?? ""))
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 4) {
+                Tag(text: disco.formato, accent: true)
+                if let c = disco.condizioni { Tag(text: c) }
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct Tag: View {
+    let text: String
+    var accent = false
+    var body: some View {
+        Text(text).font(.caption2.weight(.medium))
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(accent ? Color.teal.opacity(0.15) : Color.secondary.opacity(0.12), in: Capsule())
+            .foregroundStyle(accent ? Color.teal : Color.secondary)
+    }
+}
+
+/// Copertina, oppure un vinile colorato se manca.
+struct Cover: View {
+    let url: URL?
+    let seed: String
+    var image: Image? = nil
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(Color.secondary.opacity(0.1))
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image {
+                    image.resizable().scaledToFill()
+                } else if let url {
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { ProgressView() }
+                } else {
+                    vinyl.padding(18)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var vinyl: some View {
+        let hue = Double(seed.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31 &+ $1.value) } % 360) / 360
+        return ZStack {
+            Circle().fill(Color(white: 0.09))
+            Circle().stroke(Color(white: 0.2)).padding(10)
+            Circle().stroke(Color(white: 0.2)).padding(22)
+            Circle().fill(Color(hue: hue, saturation: 0.65, brightness: 0.8)).scaleEffect(0.35)
+            Circle().fill(.white).scaleEffect(0.05)
+        }
+    }
+}
+
+struct DiscoEditView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var disco: Disco
+    @State private var photo: PhotosPickerItem?
+    @State private var newCover: Data?
+    @State private var removeCover = false
+    @State private var busy = false
+    @State private var error: String?
+    @State private var confirmDelete = false
+
+    init(disco: Disco) { _disco = State(initialValue: disco) }
+
+    private var coverImage: Image? {
+        #if os(macOS)
+        newCover.flatMap { NSImage(data: $0) }.map { Image(nsImage: $0) }
+        #else
+        newCover.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) }
+        #endif
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 16) {
+                        Cover(url: removeCover ? nil : disco.copertinaPath.flatMap { store.coverURLs[$0] },
+                              seed: disco.artista + disco.titolo, image: coverImage)
+                            .frame(width: 110)
+                        VStack(alignment: .leading) {
+                            PhotosPicker("Scegli copertina", selection: $photo, matching: .images)
+                            if newCover != nil || (disco.copertinaPath != nil && !removeCover) {
+                                Button("Rimuovi copertina", role: .destructive) { newCover = nil; photo = nil; removeCover = true }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                Section("Disco") {
+                    TextField("Artista *", text: $disco.artista)
+                    TextField("Titolo *", text: $disco.titolo)
+                    TextField("Anno", value: $disco.anno, format: .number.grouping(.never))
+                    Picker("Formato", selection: $disco.formato) {
+                        ForEach(Formato.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                    }
+                    TextField("Etichetta", text: $disco.etichetta.orEmpty)
+                    TextField("N. catalogo", text: $disco.numeroCatalogo.orEmpty)
+                    TextField("Genere", text: $disco.genere.orEmpty)
+                }
+                Section("Collezione") {
+                    Picker("Condizioni", selection: $disco.condizioni) {
+                        Text("—").tag(String?.none)
+                        ForEach(Condizioni.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
+                    }
+                    TextField("Posizione (es. Scaffale A, ripiano 2)", text: $disco.posizione.orEmpty)
+                    TextField("Prezzo pagato (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
+                    OptionalDatePicker(title: "Data acquisto", text: $disco.dataAcquisto)
+                }
+                Section("Note") {
+                    TextField("Note", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)
+                }
+                if let error { Text(error).foregroundStyle(Color.vinile) }
+                if disco.id != nil {
+                    Button("Elimina disco", role: .destructive) { confirmDelete = true }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(disco.id == nil ? "Nuovo disco" : "Modifica disco")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salva") { Task { await save() } }
+                        .disabled(busy || disco.artista.isEmpty || disco.titolo.isEmpty)
+                }
+            }
+            .confirmationDialog("Eliminare questo disco?", isPresented: $confirmDelete) {
+                Button("Elimina", role: .destructive) { Task { await delete() } }
+            }
+            .onChange(of: photo) { _, item in
+                Task {
+                    guard let raw = try? await item?.loadTransferable(type: Data.self),
+                          let jpg = jpegThumbnail(from: raw) else { return }
+                    newCover = jpg
+                    removeCover = false
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 640)
+        #endif
+    }
+
+    private func save() async {
+        busy = true; defer { busy = false }
+        do {
+            try await store.save(disco, newCover: newCover, removeCover: removeCover)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func delete() async {
+        do { try await store.delete(disco); dismiss() } catch { self.error = error.localizedDescription }
+    }
+}
+
+// MARK: Aiuti per i campi facoltativi
+
+extension Binding where Value == String? {
+    /// Trasforma un campo String? in String per i TextField (vuoto = nil).
+    var orEmpty: Binding<String> {
+        Binding<String>(get: { wrappedValue ?? "" }, set: { wrappedValue = $0.isEmpty ? nil : $0 })
+    }
+}
+
+/// Data facoltativa salvata come testo "AAAA-MM-GG".
+struct OptionalDatePicker: View {
+    let title: String
+    @Binding var text: String?
+
+    var body: some View {
+        if let d = DateText.date(text) {
+            HStack {
+                DatePicker(title, selection: Binding(get: { d }, set: { text = DateText.string($0) }),
+                           displayedComponents: .date)
+                Button { text = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+            }
+        } else {
+            Button("Aggiungi \(title.lowercased())") { text = DateText.today }
+        }
+    }
+}

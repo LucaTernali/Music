@@ -1,0 +1,110 @@
+-- =====================================================================
+--  Libreria musicale — schema Supabase
+--  Incolla tutto nel SQL Editor di Supabase e premi "Run".
+--  Si può rieseguire senza errori.
+-- =====================================================================
+
+-- ---------- Dischi (collezione fisica) ----------
+create table if not exists public.dischi (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  artista          text not null,
+  titolo           text not null,
+  anno             int  check (anno between 1880 and 2100),
+  formato          text not null default 'Vinile LP'
+                   check (formato in ('Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Altro')),
+  etichetta        text,
+  numero_catalogo  text,
+  genere           text,
+  condizioni       text check (condizioni in ('Mint','Near Mint','VG+','VG','Good','Fair','Poor')),
+  posizione        text,                     -- dove è riposto (es. "Scaffale A, ripiano 2")
+  prezzo           numeric(10,2),
+  data_acquisto    date,
+  copertina_path   text,                     -- percorso nel bucket "copertine"
+  note             text,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+create index if not exists dischi_user_idx    on public.dischi (user_id);
+create index if not exists dischi_artista_idx on public.dischi (user_id, artista);
+
+-- ---------- Concerti programmati ----------
+create table if not exists public.concerti (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  artista     text not null,
+  data        date not null,
+  ora         time,
+  luogo       text,                          -- locale / arena
+  citta       text,
+  biglietto   text not null default 'Da comprare'
+              check (biglietto in ('Da comprare','Acquistato','Non serve')),
+  prezzo      numeric(10,2),
+  note        text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create index if not exists concerti_user_data_idx on public.concerti (user_id, data);
+
+-- ---------- updated_at automatico ----------
+create or replace function public.set_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists dischi_updated_at   on public.dischi;
+drop trigger if exists concerti_updated_at on public.concerti;
+create trigger dischi_updated_at   before update on public.dischi   for each row execute function public.set_updated_at();
+create trigger concerti_updated_at before update on public.concerti for each row execute function public.set_updated_at();
+
+-- ---------- Sicurezza: ognuno vede solo i propri dati ----------
+-- I progetti Supabase recenti non danno più i permessi in automatico alle nuove tabelle.
+grant select, insert, update, delete on public.dischi, public.concerti to authenticated;
+revoke truncate, trigger, references on public.dischi, public.concerti from anon, authenticated;
+
+alter table public.dischi   enable row level security;
+alter table public.concerti enable row level security;
+
+drop policy if exists "dischi: solo proprietario"   on public.dischi;
+drop policy if exists "concerti: solo proprietario" on public.concerti;
+
+create policy "dischi: solo proprietario" on public.dischi
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+create policy "concerti: solo proprietario" on public.concerti
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- ---------- Copertine (Storage) ----------
+-- Bucket privato; ogni utente scrive solo nella cartella <suo user_id>/...
+insert into storage.buckets (id, name, public)
+values ('copertine', 'copertine', false)
+on conflict (id) do nothing;
+
+drop policy if exists "copertine: lettura propria"    on storage.objects;
+drop policy if exists "copertine: scrittura propria"  on storage.objects;
+drop policy if exists "copertine: modifica propria"   on storage.objects;
+drop policy if exists "copertine: cancella propria"   on storage.objects;
+
+create policy "copertine: lettura propria" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'copertine' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+create policy "copertine: scrittura propria" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'copertine' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+create policy "copertine: modifica propria" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'copertine' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+create policy "copertine: cancella propria" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'copertine' and (storage.foldername(name))[1] = (select auth.uid())::text);

@@ -1,0 +1,456 @@
+import { createClient } from './vendor/supabase.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Altro'];
+const CONDIZIONI = ['Mint', 'Near Mint', 'VG+', 'VG', 'Good', 'Fair', 'Poor'];
+const BIGLIETTO = ['Da comprare', 'Acquistato', 'Non serve'];
+
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const opts = (list, empty) => (empty ? `<option value="">${esc(empty)}</option>` : '') + list.map((v) => `<option>${esc(v)}</option>`).join('');
+
+let user = null;
+let dischi = [];
+let concerti = [];
+let vista = 'griglia'; // 'griglia' | 'elenco'
+const coverUrls = new Map(); // copertina_path -> signed url
+
+// ---------------- Utilità ----------------
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function errText(e) {
+  const m = e?.message || String(e);
+  if (/Invalid login credentials/i.test(m)) return 'Email o password non corretti.';
+  if (/Email not confirmed/i.test(m)) return 'Devi prima confermare l’email: controlla la posta.';
+  if (/already registered/i.test(m)) return 'Questa email è già registrata: accedi.';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'Connessione non riuscita. Controlla internet.';
+  return m;
+}
+
+function vinylSVG(seed) {
+  let h = 0;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#161616"/>
+  <circle cx="50" cy="50" r="40" fill="none" stroke="#2e2e2e"/><circle cx="50" cy="50" r="32" fill="none" stroke="#2e2e2e"/>
+  <circle cx="50" cy="50" r="17" fill="hsl(${hue} 65% 52%)"/><circle cx="50" cy="50" r="2.5" fill="#fff"/></svg>`;
+}
+
+// ---------------- Login ----------------
+let signUpMode = false;
+$('#auth-toggle').addEventListener('click', () => {
+  signUpMode = !signUpMode;
+  $('#auth-submit').textContent = signUpMode ? 'Crea account' : 'Accedi';
+  $('#auth-toggle').textContent = signUpMode ? 'Hai già un account? Accedi' : 'Non hai un account? Registrati';
+  $('#auth-pass').autocomplete = signUpMode ? 'new-password' : 'current-password';
+  $('#auth-msg').textContent = '';
+});
+
+$('#auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-pass').value;
+  const msg = $('#auth-msg');
+  msg.textContent = '';
+  $('#auth-submit').disabled = true;
+  try {
+    if (signUpMode) {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split('#')[0] } });
+      if (error) throw error;
+      if (!data.session) msg.textContent = 'Account creato. Conferma l’email dal link che ti è arrivato, poi accedi.';
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+  } catch (err) {
+    msg.textContent = errText(err);
+  } finally {
+    $('#auth-submit').disabled = false;
+  }
+});
+
+$('#logout').addEventListener('click', () => sb.auth.signOut());
+
+sb.auth.onAuthStateChange((_event, session) => {
+  const newUser = session?.user ?? null;
+  if (newUser?.id === user?.id) return;
+  user = newUser;
+  $('#auth').hidden = !!user;
+  $('#app').hidden = !user;
+  if (user) loadAll();
+  else { dischi = []; concerti = []; coverUrls.clear(); }
+});
+
+// ---------------- Tabs ----------------
+function showTab(name) {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  $('#tab-dischi').hidden = name !== 'dischi';
+  $('#tab-concerti').hidden = name !== 'concerti';
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+}
+for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+window.addEventListener('hashchange', () => showTab(location.hash === '#concerti' ? 'concerti' : 'dischi'));
+showTab(location.hash === '#concerti' ? 'concerti' : 'dischi');
+
+// ---------------- Caricamento ----------------
+async function loadAll() {
+  const [d, c] = await Promise.all([
+    sb.from('dischi').select('*').order('artista'),
+    sb.from('concerti').select('*').order('data'),
+  ]);
+  if (d.error || c.error) { toast(errText(d.error || c.error)); return; }
+  dischi = d.data;
+  concerti = c.data;
+  await refreshCoverUrls();
+  renderDischi();
+  renderConcerti();
+}
+
+async function refreshCoverUrls() {
+  const missing = [...new Set(dischi.map((x) => x.copertina_path).filter((p) => p && !coverUrls.has(p)))];
+  if (!missing.length) return;
+  const { data, error } = await sb.storage.from('copertine').createSignedUrls(missing, 60 * 60 * 24 * 7);
+  if (error) return;
+  for (const r of data) if (r.signedUrl) coverUrls.set(r.path, r.signedUrl);
+}
+
+// ---------------- Dischi ----------------
+const FILTRI = ['#f-artista', '#f-anno', '#f-genere', '#f-formato'];
+for (const id of ['#q', '#f-sort', ...FILTRI]) $(id).addEventListener('input', renderDischi);
+$('#f-reset').addEventListener('click', () => {
+  for (const id of FILTRI) $(id).value = '';
+  renderDischi();
+});
+
+// Riempie un menu filtro con i valori presenti nella collezione, mantenendo la scelta attuale.
+function fillFilter(sel, values, allLabel) {
+  const el = $(sel);
+  const cur = el.value;
+  el.innerHTML = `<option value="">${esc(allLabel)}</option>` + values.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.value = values.map(String).includes(cur) ? cur : '';
+}
+function refreshFilters() {
+  const coll = new Intl.Collator('it', { sensitivity: 'base' });
+  const uniq = (arr) => [...new Set(arr.filter((v) => v != null && v !== ''))];
+  fillFilter('#f-artista', uniq(dischi.map((d) => d.artista)).sort(coll.compare), 'Tutti');
+  fillFilter('#f-anno', uniq(dischi.map((d) => d.anno)).sort((a, b) => b - a), 'Tutti');
+  fillFilter('#f-genere', uniq(dischi.map((d) => d.genere)).sort(coll.compare), 'Tutti');
+  fillFilter('#f-formato', FORMATI.filter((f) => dischi.some((d) => d.formato === f)), 'Tutti');
+}
+
+function coverHTML(d) {
+  const url = d.copertina_path && coverUrls.get(d.copertina_path);
+  return url ? `<img src="${esc(url)}" alt="" loading="lazy">` : vinylSVG(d.artista + d.titolo);
+}
+
+function renderDischi() {
+  const q = $('#q').value.trim().toLowerCase();
+  refreshFilters();
+  const fa = $('#f-artista').value, fy = $('#f-anno').value, fg = $('#f-genere').value, ff = $('#f-formato').value;
+  const sort = $('#f-sort').value;
+  let list = dischi.filter((d) =>
+    (!fa || d.artista === fa) &&
+    (!fy || String(d.anno) === fy) &&
+    (!fg || d.genere === fg) &&
+    (!ff || d.formato === ff) &&
+    (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
+  const coll = new Intl.Collator('it', { sensitivity: 'base' });
+  if (sort === 'artista') list.sort((a, b) => coll.compare(a.artista, b.artista) || (a.anno ?? 0) - (b.anno ?? 0));
+  if (sort === 'recenti') list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (sort === 'anno') list.sort((a, b) => (a.anno ?? 9999) - (b.anno ?? 9999));
+
+  const attivi = FILTRI.some((id) => $(id).value) || q;
+  $('#f-reset').hidden = !FILTRI.some((id) => $(id).value);
+  $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi` : '';
+  $('#n-dischi').textContent = dischi.length || '';
+  $('#dischi-empty').hidden = list.length > 0;
+  $('#dischi-empty').textContent = dischi.length ? 'Nessun disco corrisponde alla ricerca.' : 'Nessun disco. Aggiungi il primo con “+ Aggiungi disco”.';
+  const fmtPrezzo = (n) => (n == null ? '' : n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }));
+  const fmtData = (s) => (s ? parseDate(s).toLocaleDateString('it-IT') : '');
+  $('#dischi-rows').innerHTML = list.map((d) => `
+    <tr tabindex="0" data-id="${esc(d.id)}">
+      <td class="c-cover"><div class="cover">${coverHTML(d)}</div></td>
+      <td class="c-art">${esc(d.artista)}</td>
+      <td class="c-alb">${esc(d.titolo)}</td>
+      <td>${esc(d.anno ?? '')}</td>
+      <td>${esc(d.genere ?? '')}</td>
+      <td>${esc(d.formato)}</td>
+      <td>${esc(d.etichetta ?? '')}</td>
+      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
+      <td>${esc(d.condizioni ?? '')}</td>
+      <td>${esc(d.posizione ?? '')}</td>
+      <td class="num">${esc(fmtPrezzo(d.prezzo))}</td>
+      <td>${esc(fmtData(d.data_acquisto))}</td>
+      <td class="c-note">${esc(d.note ?? '')}</td>
+    </tr>`).join('');
+  $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
+  $('#dischi-grid').hidden = vista !== 'griglia';
+
+  $('#dischi-grid').innerHTML = list.map((d) => `
+    <button class="card" data-id="${esc(d.id)}">
+      <div class="cover">${coverHTML(d)}</div>
+      <div><div class="a">${esc(d.artista)}</div><div class="t">${esc(d.titolo)}${d.anno ? ' · ' + esc(d.anno) : ''}</div></div>
+      <div class="tags"><span class="tag fmt">${esc(d.formato)}</span>${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}</div>
+    </button>`).join('');
+
+  $('#generi').innerHTML = [...new Set(dischi.map((d) => d.genere).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('');
+}
+
+$('#dischi-grid').addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card) openDisco(dischi.find((d) => d.id === card.dataset.id));
+});
+$('#dischi-rows').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr');
+  if (tr) openDisco(dischi.find((d) => d.id === tr.dataset.id));
+});
+$('#dischi-rows').addEventListener('keydown', (e) => {
+  const tr = e.target.closest('tr');
+  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDisco(dischi.find((d) => d.id === tr.dataset.id)); }
+});
+
+// Vista griglia / elenco (ricordata su questo browser)
+try { vista = localStorage.getItem('vista-dischi') === 'elenco' ? 'elenco' : 'griglia'; } catch {}
+function setVista(v) {
+  vista = v;
+  try { localStorage.setItem('vista-dischi', v); } catch {}
+  $('#v-grid').setAttribute('aria-pressed', String(v === 'griglia'));
+  $('#v-list').setAttribute('aria-pressed', String(v === 'elenco'));
+  renderDischi();
+}
+$('#v-grid').addEventListener('click', () => setVista('griglia'));
+$('#v-list').addEventListener('click', () => setVista('elenco'));
+$('#v-grid').setAttribute('aria-pressed', String(vista === 'griglia'));
+$('#v-list').setAttribute('aria-pressed', String(vista === 'elenco'));
+$('#add-disco').addEventListener('click', () => openDisco(null));
+
+const fd = $('#form-disco');
+fd.formato.innerHTML = opts(FORMATI);
+fd.condizioni.innerHTML = opts(CONDIZIONI, '—');
+let editingDisco = null;
+let newCoverBlob = null;
+let removeCover = false;
+
+function setCoverPreview(html) { $('#cover-preview').innerHTML = html; }
+
+function openDisco(d) {
+  editingDisco = d;
+  newCoverBlob = null;
+  removeCover = false;
+  fd.reset();
+  $('#disco-msg').textContent = '';
+  $('#dlg-disco-title').textContent = d ? 'Modifica disco' : 'Nuovo disco';
+  for (const el of fd.elements) if (el.name && d) el.value = d[el.name] ?? '';
+  if (!d) fd.formato.value = 'Vinile LP';
+  setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
+  $('#cover-remove').hidden = !d?.copertina_path;
+  resetDelete('#del-disco', !d);
+  $('#dlg-disco').showModal();
+}
+
+$('#cover-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    newCoverBlob = await resizeImage(file, 800);
+    removeCover = false;
+    setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
+    $('#cover-remove').hidden = false;
+  } catch { toast('Immagine non leggibile.'); }
+});
+$('#cover-remove').addEventListener('click', () => {
+  newCoverBlob = null;
+  removeCover = true;
+  $('#cover-file').value = '';
+  setCoverPreview(vinylSVG('nuovo'));
+  $('#cover-remove').hidden = true;
+});
+
+async function resizeImage(file, max) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s);
+  c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej()), 'image/jpeg', 0.85));
+}
+
+function formValues(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    const v = el.value.trim();
+    out[el.name] = v === '' ? null : el.type === 'number' ? Number(v) : v;
+  }
+  return out;
+}
+
+fd.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const row = formValues(fd);
+  const btn = fd.querySelector('[type=submit]');
+  btn.disabled = true;
+  try {
+    const old = editingDisco?.copertina_path ?? null;
+    if (newCoverBlob) {
+      const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+      const { error } = await sb.storage.from('copertine').upload(path, newCoverBlob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+      row.copertina_path = path;
+    } else if (removeCover) {
+      row.copertina_path = null;
+    }
+    const q = editingDisco
+      ? sb.from('dischi').update(row).eq('id', editingDisco.id).select().single()
+      : sb.from('dischi').insert(row).select().single();
+    const { data, error } = await q;
+    if (error) throw error;
+    if (old && (newCoverBlob || removeCover)) await sb.storage.from('copertine').remove([old]);
+    if (editingDisco) dischi = dischi.map((x) => (x.id === data.id ? data : x));
+    else dischi.push(data);
+    await refreshCoverUrls();
+    renderDischi();
+    $('#dlg-disco').close();
+    toast(editingDisco ? 'Disco aggiornato' : 'Disco aggiunto');
+  } catch (err) {
+    $('#disco-msg').textContent = errText(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Eliminazione in due clic (niente confirm(), funziona ovunque)
+function resetDelete(sel, hide) {
+  const b = $(sel);
+  b.hidden = hide;
+  b.dataset.armed = '';
+  b.textContent = 'Elimina';
+}
+function armedDelete(sel) {
+  const b = $(sel);
+  if (b.dataset.armed) return true;
+  b.dataset.armed = '1';
+  b.textContent = 'Conferma eliminazione';
+  return false;
+}
+
+$('#del-disco').addEventListener('click', async () => {
+  if (!armedDelete('#del-disco')) return;
+  const d = editingDisco;
+  const { error } = await sb.from('dischi').delete().eq('id', d.id);
+  if (error) { $('#disco-msg').textContent = errText(error); return; }
+  if (d.copertina_path) await sb.storage.from('copertine').remove([d.copertina_path]);
+  dischi = dischi.filter((x) => x.id !== d.id);
+  renderDischi();
+  $('#dlg-disco').close();
+  toast('Disco eliminato');
+});
+
+// ---------------- Concerti ----------------
+const fc = $('#form-concerto');
+fc.biglietto.innerHTML = opts(BIGLIETTO);
+let editingConcerto = null;
+
+function gigHTML(c) {
+  const d = parseDate(c.data);
+  const days = Math.round((d - parseDate(todayISO())) / 86400000);
+  const when = days === 0 ? 'Oggi' : days === 1 ? 'Domani' : days > 1 && days <= 60 ? `Tra ${days} giorni` : '';
+  const cls = c.biglietto === 'Acquistato' ? 'ok' : c.biglietto === 'Da comprare' ? 'todo' : 'na';
+  const where = [c.luogo, c.citta].filter(Boolean).join(', ');
+  const ora = c.ora ? ' · ore ' + c.ora.slice(0, 5) : '';
+  return `<li><button class="gig" data-id="${esc(c.id)}">
+    <div class="date"><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString('it-IT', { month: 'short', year: 'numeric' }))}</span></div>
+    <div>
+      ${when ? `<div class="days">${esc(when)}</div>` : ''}
+      <div class="a">${esc(c.artista)}</div>
+      <div class="where">${esc(where || 'Luogo da definire')}${esc(ora)}</div>
+      ${c.note ? `<div class="n">${esc(c.note)}</div>` : ''}
+    </div>
+    <span class="ticket ${cls}">${esc(c.biglietto)}</span>
+  </button></li>`;
+}
+
+function renderConcerti() {
+  const today = todayISO();
+  const next = concerti.filter((c) => c.data >= today).sort((a, b) => (a.data + (a.ora ?? '')).localeCompare(b.data + (b.ora ?? '')));
+  const past = concerti.filter((c) => c.data < today).sort((a, b) => b.data.localeCompare(a.data));
+  $('#n-concerti').textContent = next.length || '';
+  $('#concerti-next').innerHTML = next.map(gigHTML).join('');
+  $('#concerti-past').innerHTML = past.map(gigHTML).join('');
+  $('#concerti-empty').hidden = next.length > 0;
+  $('#past-box').hidden = past.length === 0;
+  $('#n-past').textContent = `(${past.length})`;
+}
+
+$('#tab-concerti').addEventListener('click', (e) => {
+  const g = e.target.closest('.gig');
+  if (g) openConcerto(concerti.find((c) => c.id === g.dataset.id));
+});
+$('#add-concerto').addEventListener('click', () => openConcerto(null));
+
+function openConcerto(c) {
+  editingConcerto = c;
+  fc.reset();
+  $('#concerto-msg').textContent = '';
+  $('#dlg-concerto-title').textContent = c ? 'Modifica concerto' : 'Nuovo concerto';
+  for (const el of fc.elements) if (el.name && c) el.value = el.name === 'ora' ? (c.ora ?? '').slice(0, 5) : c[el.name] ?? '';
+  resetDelete('#del-concerto', !c);
+  $('#dlg-concerto').showModal();
+}
+
+fc.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const row = formValues(fc);
+  const btn = fc.querySelector('[type=submit]');
+  btn.disabled = true;
+  try {
+    const q = editingConcerto
+      ? sb.from('concerti').update(row).eq('id', editingConcerto.id).select().single()
+      : sb.from('concerti').insert(row).select().single();
+    const { data, error } = await q;
+    if (error) throw error;
+    if (editingConcerto) concerti = concerti.map((x) => (x.id === data.id ? data : x));
+    else concerti.push(data);
+    renderConcerti();
+    $('#dlg-concerto').close();
+    toast(editingConcerto ? 'Concerto aggiornato' : 'Concerto aggiunto');
+  } catch (err) {
+    $('#concerto-msg').textContent = errText(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#del-concerto').addEventListener('click', async () => {
+  if (!armedDelete('#del-concerto')) return;
+  const { error } = await sb.from('concerti').delete().eq('id', editingConcerto.id);
+  if (error) { $('#concerto-msg').textContent = errText(error); return; }
+  concerti = concerti.filter((x) => x.id !== editingConcerto.id);
+  renderConcerti();
+  $('#dlg-concerto').close();
+  toast('Concerto eliminato');
+});
+
+// Chiudi dialog
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+
+// Mostra il login se non c'è sessione
+const { data: { session } } = await sb.auth.getSession();
+if (!session) $('#auth').hidden = false;

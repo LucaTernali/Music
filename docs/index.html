@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Libreria musicale</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ Login ============ -->
+<section id="auth" hidden>
+  <div class="auth-card">
+    <svg class="auth-disc" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="58" fill="#141414"/>
+      <circle cx="60" cy="60" r="46" fill="none" stroke="#2c2c2c" stroke-width="1"/>
+      <circle cx="60" cy="60" r="38" fill="none" stroke="#2c2c2c" stroke-width="1"/>
+      <circle cx="60" cy="60" r="30" fill="none" stroke="#2c2c2c" stroke-width="1"/>
+      <circle cx="60" cy="60" r="20" fill="#d7263d"/>
+      <circle cx="60" cy="60" r="3" fill="#fff"/>
+    </svg>
+    <h1>Libreria musicale</h1>
+    <p class="muted">La tua collezione di dischi e i tuoi concerti, su tutti i dispositivi.</p>
+    <form id="auth-form">
+      <label>Email <input id="auth-email" type="email" autocomplete="email" required></label>
+      <label>Password <input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <p id="auth-msg" class="msg" role="status"></p>
+      <button type="submit" class="primary" id="auth-submit">Accedi</button>
+      <button type="button" class="link" id="auth-toggle">Non hai un account? Registrati</button>
+    </form>
+  </div>
+</section>
+
+<!-- ============ App ============ -->
+<div id="app" hidden>
+  <header class="band">
+    <div class="wrap head">
+      <h1>Libreria musicale</h1>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="dischi" aria-selected="true">Dischi <span id="n-dischi" class="count"></span></button>
+        <button role="tab" data-tab="concerti" aria-selected="false">Concerti <span id="n-concerti" class="count"></span></button>
+      </nav>
+      <button id="logout" class="ghost">Esci</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Dischi -->
+    <section id="tab-dischi">
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="Cerca artista, titolo, etichetta, note…" aria-label="Cerca">
+        <select id="f-sort" aria-label="Ordina">
+          <option value="artista">Artista A–Z</option>
+          <option value="recenti">Aggiunti di recente</option>
+          <option value="anno">Anno</option>
+        </select>
+        <div class="seg" role="group" aria-label="Vista">
+          <button id="v-grid" aria-pressed="true" title="Griglia di copertine">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="7" height="7" rx="1.5"/><rect x="11" y="2" width="7" height="7" rx="1.5"/><rect x="2" y="11" width="7" height="7" rx="1.5"/><rect x="11" y="11" width="7" height="7" rx="1.5"/></svg>
+            Griglia
+          </button>
+          <button id="v-list" aria-pressed="false" title="Elenco per riga">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="4" height="4" rx="1"/><rect x="8" y="4" width="10" height="2" rx="1"/><rect x="2" y="8" width="4" height="4" rx="1"/><rect x="8" y="9" width="10" height="2" rx="1"/><rect x="2" y="13" width="4" height="4" rx="1"/><rect x="8" y="14" width="10" height="2" rx="1"/></svg>
+            Elenco
+          </button>
+        </div>
+        <button class="primary" id="add-disco">+ Aggiungi disco</button>
+      </div>
+      <div class="filters" role="group" aria-label="Filtri">
+        <label>Artista <select id="f-artista"></select></label>
+        <label>Anno <select id="f-anno"></select></label>
+        <label>Genere <select id="f-genere"></select></label>
+        <label>Formato <select id="f-formato"></select></label>
+        <button type="button" class="link" id="f-reset" hidden>Azzera filtri</button>
+        <span id="f-count" class="muted"></span>
+      </div>
+      <div id="dischi-grid" class="grid"></div>
+      <div id="dischi-list" class="scroll list-wrap" hidden>
+        <table class="list">
+          <thead><tr>
+            <th class="c-cover"><span class="sr">Copertina</span></th>
+            <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>N. catalogo</th>
+            <th>Condizioni</th><th>Posizione</th><th class="num">Prezzo</th><th>Acquistato il</th><th class="c-note">Note</th>
+          </tr></thead>
+          <tbody id="dischi-rows"></tbody>
+        </table>
+      </div>
+      <p id="dischi-empty" class="empty" hidden>Nessun disco. Aggiungi il primo con “+ Aggiungi disco”.</p>
+    </section>
+
+    <!-- Concerti -->
+    <section id="tab-concerti" hidden>
+      <div class="toolbar">
+        <h2>Prossimi concerti</h2>
+        <button class="primary" id="add-concerto">+ Aggiungi concerto</button>
+      </div>
+      <ol id="concerti-next" class="gigs"></ol>
+      <p id="concerti-empty" class="empty" hidden>Nessun concerto in programma.</p>
+      <details id="past-box">
+        <summary>Concerti passati <span id="n-past"></span></summary>
+        <ol id="concerti-past" class="gigs past"></ol>
+      </details>
+    </section>
+  </main>
+</div>
+
+<!-- ============ Dialog disco ============ -->
+<dialog id="dlg-disco">
+  <form id="form-disco" method="dialog">
+    <h2 id="dlg-disco-title">Nuovo disco</h2>
+    <div class="cover-edit">
+      <div id="cover-preview" class="cover"></div>
+      <label class="file">Copertina <input type="file" id="cover-file" accept="image/*"></label>
+      <button type="button" class="link" id="cover-remove" hidden>Rimuovi copertina</button>
+    </div>
+    <div class="fields">
+      <label>Artista * <input name="artista" required></label>
+      <label>Titolo * <input name="titolo" required></label>
+      <label>Anno <input name="anno" type="number" min="1880" max="2100" inputmode="numeric"></label>
+      <label>Formato <select name="formato"></select></label>
+      <label>Etichetta <input name="etichetta"></label>
+      <label>N. catalogo <input name="numero_catalogo"></label>
+      <label>Genere <input name="genere" list="generi"></label>
+      <label>Condizioni <select name="condizioni"></select></label>
+      <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
+      <label>Prezzo pagato (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label>Data acquisto <input name="data_acquisto" type="date"></label>
+      <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
+    </div>
+    <datalist id="generi"></datalist>
+    <p class="msg" id="disco-msg" role="status"></p>
+    <div class="actions">
+      <button type="button" class="danger" id="del-disco" hidden>Elimina</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" data-close>Annulla</button>
+      <button type="submit" class="primary">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Dialog concerto ============ -->
+<dialog id="dlg-concerto">
+  <form id="form-concerto" method="dialog">
+    <h2 id="dlg-concerto-title">Nuovo concerto</h2>
+    <div class="fields">
+      <label>Artista * <input name="artista" required></label>
+      <label>Data * <input name="data" type="date" required></label>
+      <label>Ora <input name="ora" type="time"></label>
+      <label>Luogo <input name="luogo" placeholder="Es. Forum"></label>
+      <label>Città <input name="citta"></label>
+      <label>Biglietto <select name="biglietto"></select></label>
+      <label>Prezzo (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
+    </div>
+    <p class="msg" id="concerto-msg" role="status"></p>
+    <div class="actions">
+      <button type="button" class="danger" id="del-concerto" hidden>Elimina</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" data-close>Annulla</button>
+      <button type="submit" class="primary">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
