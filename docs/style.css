@@ -184,3 +184,4 @@ dialog form{padding:24px;display:grid;gap:14px}
 .view-date .ora{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);font-weight:600;text-transform:none}
 .view-info .ticket{font-size:13px;padding:5px 12px;justify-self:start}
 @media(max-width:600px){.gig-view{grid-template-columns:1fr}.view-date{max-width:none;grid-auto-flow:row}.view-date b{font-size:56px}}
+.version{text-align:center;color:var(--muted);font-size:13px;margin:0 0 24px}
