@@ -36,22 +36,22 @@ struct DiscoTabella: View {
     private let colonne: [Colonna] = [
         Colonna(titolo: "Artista", larghezza: 170) { $0.artista },
         Colonna(titolo: "Album", larghezza: 230) { $0.titolo },
-        Colonna(titolo: "Anno", larghezza: 54) { $0.anno.map { String($0) } ?? "" },
+        Colonna(titolo: "Anno", larghezza: 58) { $0.anno.map { String($0) } ?? "" },
         Colonna(titolo: "Genere", larghezza: 140) { $0.genere ?? "" },
         Colonna(titolo: "Formato", larghezza: 96) { $0.formato },
         Colonna(titolo: "Etichetta", larghezza: 130) { $0.etichetta ?? "" },
         Colonna(titolo: "Stato", larghezza: 96) { $0.stato },
-        Colonna(titolo: "Nuovo/Usato", larghezza: 112) { $0.statoAcquisto ?? "" },
-        Colonna(titolo: "Condizioni", larghezza: 104) { $0.condizioni ?? "" },
-        Colonna(titolo: "Acquistato il", larghezza: 110) { Fmt.data($0.dataAcquisto) },
+        Colonna(titolo: "Nuovo/Usato", larghezza: 122) { $0.statoAcquisto ?? "" },
+        Colonna(titolo: "Condizioni", larghezza: 112) { $0.condizioni ?? "" },
+        Colonna(titolo: "Acquistato il", larghezza: 124) { Fmt.data($0.dataAcquisto) },
         Colonna(titolo: "Prezzo", larghezza: 84, destra: true) { Fmt.prezzo($0.prezzo) },
         Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.note ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
-        Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
+        Colonna(titolo: "N. catalogo", larghezza: 120) { $0.numeroCatalogo ?? "" },
     ]
     private let larghezzaCopertina: CGFloat = 52
     #if os(macOS)
-    private static let fontTitoli = Font.system(size: 15, weight: .semibold)
+    private static let fontTitoli = Font.system(size: 17, weight: .semibold)
     #else
     private static let fontTitoli = Font.headline
     #endif
