@@ -145,13 +145,13 @@
       <button type="button" class="link" id="cover-remove" hidden>Rimuovi copertina</button>
     </div>
     <div class="fields">
-      <label>Artista * <input name="artista" required></label>
+      <label>Artista * <input name="artista" list="artisti" autocomplete="off" required></label>
       <label>Titolo * <input name="titolo" required></label>
       <label>Anno <input name="anno" type="number" min="1880" max="2100" inputmode="numeric"></label>
       <label>Formato <select name="formato"></select></label>
-      <label>Etichetta <input name="etichetta"></label>
+      <label>Etichetta <input name="etichetta" list="etichette" autocomplete="off"></label>
       <label>N. catalogo <input name="numero_catalogo"></label>
-      <label>Genere <input name="genere" list="generi"></label>
+      <label>Genere <input name="genere" list="generi" autocomplete="off"></label>
       <label>Condizioni <select name="condizioni"></select></label>
       <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
       <label>Prezzo pagato (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
@@ -159,6 +159,8 @@
       <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
     </div>
+    <datalist id="artisti"></datalist>
+    <datalist id="etichette"></datalist>
     <datalist id="generi"></datalist>
     <p class="msg" id="disco-msg" role="status"></p>
     <div class="actions">
@@ -175,7 +177,7 @@
   <form id="form-concerto" method="dialog">
     <h2 id="dlg-concerto-title">Nuovo concerto</h2>
     <div class="fields">
-      <label>Artista * <input name="artista" required></label>
+      <label>Artista * <input name="artista" list="artisti" autocomplete="off" required></label>
       <label>Data * <input name="data" type="date" required></label>
       <label>Ora <input name="ora" type="time"></label>
       <label>Luogo <input name="luogo" placeholder="Es. Forum"></label>

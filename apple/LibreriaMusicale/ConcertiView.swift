@@ -132,7 +132,7 @@ struct ConcertoEditView: View {
         NavigationStack {
             Form {
                 Section("Concerto") {
-                    TextField("Artista *", text: $concerto.artista)
+                    SuggestField(title: "Artista *", text: $concerto.artista, suggestions: store.artistiUsati)
                     DatePicker("Data", selection: dateBinding, displayedComponents: .date)
                     if let ora = concerto.ora, let t = Self.timeFmt.date(from: ora) {
                         HStack {

@@ -243,6 +243,23 @@ function coverHTML(d) {
   return url ? `<img src="${esc(url)}" alt="" loading="lazy">` : vinylSVG(d.artista + d.titolo);
 }
 
+// Suggerimenti mentre scrivi: artisti, etichette e generi già usati
+// (gli artisti anche da quelli dei concerti). Un valore scritto con maiuscole diverse compare una volta sola.
+function fillSuggestions() {
+  const coll = new Intl.Collator('it', { sensitivity: 'base' });
+  const list = (values) => {
+    const seen = new Map();
+    for (const v of values) {
+      const t = (v ?? '').trim();
+      if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+    }
+    return [...seen.values()].sort(coll.compare).map((v) => `<option value="${esc(v)}">`).join('');
+  };
+  $('#artisti').innerHTML = list([...dischi.map((d) => d.artista), ...concerti.map((c) => c.artista)]);
+  $('#etichette').innerHTML = list(dischi.map((d) => d.etichetta));
+  $('#generi').innerHTML = list(dischi.map((d) => d.genere));
+}
+
 function renderDischi() {
   const q = $('#q').value.trim().toLowerCase();
   refreshFilters();
@@ -294,7 +311,7 @@ function renderDischi() {
       <div class="tags"><span class="tag fmt">${esc(d.formato)}</span>${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}</div>
     </button>`).join('');
 
-  $('#generi').innerHTML = [...new Set(dischi.map((d) => d.genere).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('');
+  fillSuggestions();
 }
 
 $('#dischi-grid').addEventListener('click', (e) => {
@@ -517,6 +534,7 @@ function gigHTML(c) {
 }
 
 function renderConcerti() {
+  fillSuggestions();
   const today = todayISO();
   const next = concerti.filter((c) => c.data >= today).sort((a, b) => (a.data + (a.ora ?? '')).localeCompare(b.data + (b.ora ?? '')));
   const past = concerti.filter((c) => c.data < today).sort((a, b) => b.data.localeCompare(a.data));

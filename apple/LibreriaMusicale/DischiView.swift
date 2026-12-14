@@ -259,15 +259,15 @@ struct DiscoEditView: View {
                     }
                 }
                 Section("Disco") {
-                    TextField("Artista *", text: $disco.artista)
+                    SuggestField(title: "Artista *", text: $disco.artista, suggestions: store.artistiUsati)
                     TextField("Titolo *", text: $disco.titolo)
                     TextField("Anno", value: $disco.anno, format: .number.grouping(.never))
                     Picker("Formato", selection: $disco.formato) {
                         ForEach(Formato.allCases) { Text($0.rawValue).tag($0.rawValue) }
                     }
-                    TextField("Etichetta", text: $disco.etichetta.orEmpty)
+                    SuggestField(title: "Etichetta", text: $disco.etichetta.orEmpty, suggestions: store.etichetteUsate)
                     TextField("N. catalogo", text: $disco.numeroCatalogo.orEmpty)
-                    TextField("Genere", text: $disco.genere.orEmpty)
+                    SuggestField(title: "Genere", text: $disco.genere.orEmpty, suggestions: store.generiUsati)
                 }
                 Section("Collezione") {
                     Picker("Condizioni", selection: $disco.condizioni) {
