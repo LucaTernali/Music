@@ -51,7 +51,7 @@ struct DiscoTabella: View {
     ]
     private let larghezzaCopertina: CGFloat = 52
     #if os(macOS)
-    private static let fontTitoli = Font.system(size: 17, weight: .semibold)
+    private static let fontTitoli = Font.system(size: 16, weight: .semibold)
     #else
     private static let fontTitoli = Font.headline
     #endif
