@@ -307,8 +307,10 @@ function renderDischi() {
   $('#f-reset').style.visibility = FILTRI.some((id) => $(id).value) ? 'visible' : 'hidden';
   $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi` : '';
   $('#n-dischi').textContent = dischi.length || '';
-  $('#dischi-empty').hidden = list.length > 0;
-  $('#dischi-empty').textContent = dischi.length ? 'Nessun disco corrisponde alla ricerca.' : 'Nessun disco. Aggiungi il primo con “+ Aggiungi disco”.';
+  const vuoto = dischi.length ? 'Nessun disco corrisponde alla ricerca.' : 'Nessun disco. Aggiungi il primo con “+ Aggiungi disco”.';
+  // Nell'elenco il messaggio sta dentro la tabella, così intestazione e colonne restano al loro posto
+  $('#dischi-empty').hidden = list.length > 0 || vista === 'elenco';
+  $('#dischi-empty').textContent = vuoto;
   const fmtPrezzo = (n) => (n == null ? '' : n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }));
   const fmtData = (s) => (s ? parseDate(s).toLocaleDateString('it-IT') : '');
   $('#dischi-rows').innerHTML = list.map((d) => `
@@ -328,8 +330,8 @@ function renderDischi() {
       <td class="c-note">${esc(d.note ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
       <td class="dim nw">${esc(d.numero_catalogo ?? '')}</td>
-    </tr>`).join('');
-  $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
+    </tr>`).join('') || `<tr class="empty-row"><td colspan="15">${esc(vuoto)}</td></tr>`;
+  $('#dischi-list').hidden = vista !== 'elenco';
   $('#dischi-grid').hidden = vista !== 'griglia';
   // L'elenco usa tutta la larghezza della finestra (solo nella scheda Dischi)
   document.body.classList.toggle('wide', vista === 'elenco' && !$('#tab-dischi').hidden);

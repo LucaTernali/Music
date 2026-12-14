@@ -68,9 +68,12 @@ struct DischiView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if vista == .elenco && !compatto && !filtered.isEmpty {
-                    // La tabella scorre da sola: l'intestazione delle colonne resta ferma in alto
-                    DiscoTabella(dischi: filtered) { viewing = $0 }
+                if vista == .elenco && !compatto {
+                    // La tabella scorre da sola: l'intestazione delle colonne resta ferma in alto.
+                    // Resta visibile anche senza risultati, così la disposizione non cambia.
+                    DiscoTabella(dischi: filtered,
+                                 vuoto: store.dischi.isEmpty ? "Nessun disco. Aggiungilo con il pulsante +."
+                                                             : "Nessun disco corrisponde alla ricerca.") { viewing = $0 }
                 } else {
                     ScrollView {
                         switch vista {

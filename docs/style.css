@@ -250,3 +250,7 @@ body.wide .list .nw{white-space:nowrap}
   /* La barra di scorrimento tiene sempre il suo spazio, anche con pochi dischi */
   body.wide #dischi-list{scrollbar-gutter:stable}
 }
+/* Elenco senza risultati: il messaggio occupa una riga, la tabella non cambia */
+.list tbody tr.empty-row{cursor:default}
+.list tbody tr.empty-row:hover{background:none}
+.list tbody tr.empty-row td{padding:40px 12px;text-align:center;color:var(--muted);white-space:normal}

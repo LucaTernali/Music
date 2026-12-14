@@ -16,10 +16,12 @@ enum Fmt {
 struct DiscoTabella: View {
     @Environment(Store.self) private var store
     let dischi: [Disco]
+    var vuoto = ""
     let apri: (Disco) -> Void
 
-    init(dischi: [Disco], apri: @escaping (Disco) -> Void) {
+    init(dischi: [Disco], vuoto: String = "", apri: @escaping (Disco) -> Void) {
         self.dischi = dischi
+        self.vuoto = vuoto
         self.apri = apri
     }
 
@@ -48,6 +50,9 @@ struct DiscoTabella: View {
         Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
     ]
     private let larghezzaCopertina: CGFloat = 52
+    private var larghezzaTotale: CGFloat {
+        larghezzaCopertina + colonne.reduce(0) { $0 + $1.larghezza } + 12 * CGFloat(colonne.count)
+    }
 
     var body: some View {
         // Scorre in verticale e di lato; l'intestazione delle colonne resta ferma in alto
@@ -59,6 +64,12 @@ struct DiscoTabella: View {
                         Button { apri(d) } label: { riga(d) }
                             .buttonStyle(.plain)
                         Divider()
+                    }
+                    if dischi.isEmpty {
+                        Text(vuoto)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 40)
+                            .frame(width: larghezzaTotale)
                     }
                 } header: {
                     intestazione
