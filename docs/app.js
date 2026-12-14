@@ -93,7 +93,7 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 // con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
-  ['etichetta', 'Etichetta'], ['numero_catalogo', 'N. catalogo'], ['condizioni', 'Condizioni'],
+  ['etichetta', 'Etichetta'], ['condizioni', 'Condizioni'], ['numero_catalogo', 'N. catalogo'],
   ['posizione', 'Posizione'], ['prezzo', 'Prezzo'], ['data_acquisto', 'Data acquisto'], ['stato_acquisto', 'Nuovo/Usato'],
   ['file_copertina', 'File copertina'], ['note', 'Note'],
 ];
@@ -293,8 +293,8 @@ function renderDischi() {
       <td>${esc(d.genere ?? '')}</td>
       <td>${esc(d.formato)}</td>
       <td>${esc(d.etichetta ?? '')}</td>
-      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td>${esc(d.condizioni ?? '')}</td>
+      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
       <td class="num">${esc(fmtPrezzo(d.prezzo))}</td>
       <td>${esc(fmtData(d.data_acquisto))}</td>
