@@ -94,8 +94,8 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
-  ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['posizione', 'Posizione'], ['numero_catalogo', 'N. catalogo'],
-  ['file_copertina', 'File copertina'], ['note', 'Note'],
+  ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['note', 'Note'], ['posizione', 'Posizione'],
+  ['numero_catalogo', 'N. catalogo'], ['file_copertina', 'File copertina'],
 ];
 const COLONNE_CONCERTI = [
   ['artista', 'Artista'], ['data', 'Data'], ['ora', 'Ora'], ['luogo', 'Luogo'], ['citta', 'Città'],
@@ -298,9 +298,9 @@ function renderDischi() {
       <td>${esc(d.condizioni ?? '')}</td>
       <td class="nw">${esc(fmtData(d.data_acquisto))}</td>
       <td class="num nw">${esc(fmtPrezzo(d.prezzo))}</td>
+      <td class="c-note">${esc(d.note ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
       <td class="dim nw">${esc(d.numero_catalogo ?? '')}</td>
-      <td class="c-note">${esc(d.note ?? '')}</td>
     </tr>`).join('');
   $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
   $('#dischi-grid').hidden = vista !== 'griglia';

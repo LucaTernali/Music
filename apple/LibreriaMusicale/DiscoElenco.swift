@@ -27,6 +27,7 @@ struct DiscoTabella: View {
         let titolo: String
         let larghezza: CGFloat
         var destra = false
+        var nota = false          // testo su più righe, in grigio
         let valore: (Disco) -> String
     }
 
@@ -41,10 +42,10 @@ struct DiscoTabella: View {
         Colonna(titolo: "Condizioni", larghezza: 96) { $0.condizioni ?? "" },
         Colonna(titolo: "Acquistato il", larghezza: 110) { Fmt.data($0.dataAcquisto) },
         Colonna(titolo: "Prezzo", larghezza: 84, destra: true) { Fmt.prezzo($0.prezzo) },
+        Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.note ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
         Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
     ]
-    private let larghezzaNote: CGFloat = 300
     private let larghezzaCopertina: CGFloat = 52
 
     var body: some View {
@@ -70,7 +71,6 @@ struct DiscoTabella: View {
                 Text(c.titolo)
                     .frame(width: c.larghezza, alignment: c.destra ? .trailing : .leading)
             }
-            Text("Note").frame(width: larghezzaNote, alignment: .leading)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
@@ -87,14 +87,11 @@ struct DiscoTabella: View {
                 let c = colonne[i]
                 Text(c.valore(d))
                     .fontWeight(i == 0 ? .semibold : .regular)
+                    .foregroundStyle(c.nota ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(c.nota ? 3 : 1)
                     .frame(width: c.larghezza, alignment: c.destra ? .trailing : .leading)
             }
-            Text(d.note ?? "")
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-                .frame(width: larghezzaNote, alignment: .leading)
         }
         .font(.callout)
         .padding(.vertical, 6)
@@ -128,7 +125,7 @@ struct DiscoElencoCompatto: View {
                 Text([d.titolo, d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                 let altri = [d.formato, d.etichetta, d.statoAcquisto, d.condizioni, Fmt.data(d.dataAcquisto),
-                             Fmt.prezzo(d.prezzo), d.posizione, d.numeroCatalogo]
+                             Fmt.prezzo(d.prezzo)]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(altri.joined(separator: " · "))
                     .font(.caption)
@@ -138,6 +135,12 @@ struct DiscoElencoCompatto: View {
                         .font(.caption)
                         .italic()
                         .padding(.top, 2)
+                }
+                let dove = [d.posizione, d.numeroCatalogo].compactMap { $0 }.filter { !$0.isEmpty }
+                if !dove.isEmpty {
+                    Text(dove.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
