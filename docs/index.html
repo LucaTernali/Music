@@ -7,7 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2026.12.14-11">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=2026.12.14-12">
 </head>
 <body>
 
@@ -44,6 +45,16 @@
         <button role="tab" data-tab="concerti" aria-selected="false">Concerti <span id="n-concerti" class="count"></span></button>
       </nav>
       <div class="head-actions">
+        <div class="theme-seg" role="group" aria-label="Tema">
+          <button type="button" id="t-light" aria-pressed="false" title="Tema chiaro">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 1.8v2.2M10 16v2.2M1.8 10h2.2M16 10h2.2M4.2 4.2l1.6 1.6M14.2 14.2l1.6 1.6M4.2 15.8l1.6-1.6M14.2 5.8l1.6-1.6"/></g></svg>
+            Chiaro
+          </button>
+          <button type="button" id="t-dark" aria-pressed="false" title="Tema scuro">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z"/></svg>
+            Scuro
+          </button>
+        </div>
         <button id="backup" class="ghost" title="Scarica un file zip con dischi, concerti e copertine">Backup</button>
         <button id="logout" class="ghost">Esci</button>
       </div>
@@ -108,7 +119,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.14-11</p>
+  <p class="version">Versione 2026.12.14-12</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -224,6 +235,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.14-11"></script>
+<script type="module" src="app.js?v=2026.12.14-12"></script>
 </body>
 </html>

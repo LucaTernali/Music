@@ -197,3 +197,14 @@ body.wide .list .c-art{min-width:110px;max-width:170px}
 body.wide .list .c-alb{min-width:130px;max-width:240px;overflow:visible}
 body.wide .list .c-note{min-width:140px;max-width:300px}
 body.wide .list .nw{white-space:nowrap}
+
+/* ---------- Tema chiaro / scuro scelto dall'utente ---------- */
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+.theme-seg{display:inline-flex;border:1px solid #ffffff66;border-radius:10px;padding:3px;gap:2px}
+.theme-seg button{min-height:38px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:500;opacity:.85}
+.theme-seg button svg{width:16px;height:16px;fill:currentColor}
+.theme-seg button[aria-pressed=true]{background:#fff;color:var(--red);opacity:1}
+.theme-seg button:focus-visible{outline-color:#fff}
+@media(max-width:600px){.theme-seg button{padding:0 9px;font-size:0;gap:0}.theme-seg button svg{width:18px;height:18px}}
+.cover{background:light-dark(#f4f4f2,#2c2c31)}

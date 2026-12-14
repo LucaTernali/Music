@@ -88,6 +88,28 @@ $('#auth-form').addEventListener('submit', async (e) => {
 
 $('#logout').addEventListener('click', () => sb.auth.signOut());
 
+// ---------------- Tema chiaro / scuro ----------------
+// Senza una scelta salvata segue il tema del sistema; la scelta resta su questo browser.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function temaAttuale() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t : darkQuery.matches ? 'dark' : 'light';
+}
+function mostraTema() {
+  const t = temaAttuale();
+  $('#t-light').setAttribute('aria-pressed', String(t === 'light'));
+  $('#t-dark').setAttribute('aria-pressed', String(t === 'dark'));
+}
+function setTema(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('tema', t === 'dark' ? 'scuro' : 'chiaro'); } catch {}
+  mostraTema();
+}
+$('#t-light').addEventListener('click', () => setTema('light'));
+$('#t-dark').addEventListener('click', () => setTema('dark'));
+darkQuery.addEventListener('change', mostraTema);
+mostraTema();
+
 // ---------------- Backup ----------------
 // Un file zip con: dischi.csv e concerti.csv (si aprono con Excel), la cartella copertine/
 // con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
