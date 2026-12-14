@@ -41,8 +41,8 @@ struct DiscoTabella: View {
         Colonna(titolo: "Condizioni", larghezza: 96) { $0.condizioni ?? "" },
         Colonna(titolo: "Acquistato il", larghezza: 110) { Fmt.data($0.dataAcquisto) },
         Colonna(titolo: "Prezzo", larghezza: 84, destra: true) { Fmt.prezzo($0.prezzo) },
-        Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
+        Colonna(titolo: "N. catalogo", larghezza: 110) { $0.numeroCatalogo ?? "" },
     ]
     private let larghezzaNote: CGFloat = 300
     private let larghezzaCopertina: CGFloat = 52
@@ -128,7 +128,7 @@ struct DiscoElencoCompatto: View {
                 Text([d.titolo, d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                 let altri = [d.formato, d.etichetta, d.statoAcquisto, d.condizioni, Fmt.data(d.dataAcquisto),
-                             Fmt.prezzo(d.prezzo), d.numeroCatalogo, d.posizione]
+                             Fmt.prezzo(d.prezzo), d.posizione, d.numeroCatalogo]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(altri.joined(separator: " · "))
                     .font(.caption)

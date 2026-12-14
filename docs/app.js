@@ -94,7 +94,7 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
-  ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'],
+  ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['posizione', 'Posizione'], ['numero_catalogo', 'N. catalogo'],
   ['file_copertina', 'File copertina'], ['note', 'Note'],
 ];
 const COLONNE_CONCERTI = [
@@ -297,8 +297,8 @@ function renderDischi() {
       <td>${esc(d.condizioni ?? '')}</td>
       <td>${esc(fmtData(d.data_acquisto))}</td>
       <td class="num">${esc(fmtPrezzo(d.prezzo))}</td>
-      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
+      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td class="c-note">${esc(d.note ?? '')}</td>
     </tr>`).join('');
   $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
