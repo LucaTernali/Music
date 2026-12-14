@@ -49,15 +49,18 @@ struct DiscoTabella: View {
     private let larghezzaCopertina: CGFloat = 52
 
     var body: some View {
-        ScrollView(.horizontal) {
-            VStack(alignment: .leading, spacing: 0) {
-                intestazione
-                LazyVStack(alignment: .leading, spacing: 0) {
+        // Scorre in verticale e di lato; l'intestazione delle colonne resta ferma in alto
+        // (scorre di lato insieme ai dati, così i titoli restano allineati alle colonne).
+        ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
                     ForEach(dischi) { d in
                         Button { apri(d) } label: { riga(d) }
                             .buttonStyle(.plain)
                         Divider()
                     }
+                } header: {
+                    intestazione
                 }
             }
             .padding(.horizontal)
@@ -72,11 +75,16 @@ struct DiscoTabella: View {
                     .frame(width: c.larghezza, alignment: c.destra ? .trailing : .leading)
             }
         }
-        .font(.caption.weight(.semibold))
+        .font(.body.weight(.semibold))      // un po' più grande dei dati (.callout)
         .foregroundStyle(.secondary)
         .padding(.vertical, 8)
-        .background(.bar)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .background {
+            // fondo pieno, così le righe che scorrono sotto non si vedono attraverso
+            Rectangle().fill(.background)
+                .overlay(Rectangle().fill(.bar))
+                .overlay(alignment: .bottom) { Divider() }
+                .padding(.horizontal, -16)
+        }
     }
 
     private func riga(_ d: Disco) -> some View {

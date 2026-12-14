@@ -65,31 +65,34 @@ struct DischiView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                switch vista {
-                case .griglia:
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18)], spacing: 22) {
-                        ForEach(filtered) { d in
-                            Button { viewing = d } label: { DiscoCard(disco: d) }
-                                .buttonStyle(.plain)
+            Group {
+                if vista == .elenco && !compatto && !filtered.isEmpty {
+                    // La tabella scorre da sola: l'intestazione delle colonne resta ferma in alto
+                    DiscoTabella(dischi: filtered) { viewing = $0 }
+                } else {
+                    ScrollView {
+                        switch vista {
+                        case .griglia:
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18)], spacing: 22) {
+                                ForEach(filtered) { d in
+                                    Button { viewing = d } label: { DiscoCard(disco: d) }
+                                        .buttonStyle(.plain)
+                                }
+                            }
+                            .padding()
+                        case .elenco:
+                            if !filtered.isEmpty {
+                                DiscoElencoCompatto(dischi: filtered) { viewing = $0 }
+                            }
+                        }
+                        if filtered.isEmpty {
+                            ContentUnavailableView(
+                                store.dischi.isEmpty ? "Nessun disco" : "Nessun risultato",
+                                systemImage: "opticaldisc",
+                                description: Text(store.dischi.isEmpty ? "Aggiungi il primo con il pulsante +." : "Prova un'altra ricerca.")
+                            )
                         }
                     }
-                    .padding()
-                case .elenco:
-                    if !filtered.isEmpty {
-                        if compatto {
-                            DiscoElencoCompatto(dischi: filtered) { viewing = $0 }
-                        } else {
-                            DiscoTabella(dischi: filtered) { viewing = $0 }
-                        }
-                    }
-                }
-                if filtered.isEmpty {
-                    ContentUnavailableView(
-                        store.dischi.isEmpty ? "Nessun disco" : "Nessun risultato",
-                        systemImage: "opticaldisc",
-                        description: Text(store.dischi.isEmpty ? "Aggiungi il primo con il pulsante +." : "Prova un'altra ricerca.")
-                    )
                 }
             }
             .navigationTitle(filtriAttivi || !search.isEmpty
