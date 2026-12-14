@@ -86,7 +86,7 @@
           <thead><tr>
             <th class="c-cover"><span class="sr">Copertina</span></th>
             <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>N. catalogo</th>
-            <th>Condizioni</th><th>Posizione</th><th class="num">Prezzo</th><th>Acquistato il</th><th class="c-note">Note</th>
+            <th>Condizioni</th><th>Posizione</th><th class="num">Prezzo</th><th>Acquistato il</th><th>Nuovo/Usato</th><th class="c-note">Note</th>
           </tr></thead>
           <tbody id="dischi-rows"></tbody>
         </table>
@@ -110,7 +110,32 @@
   </main>
 </div>
 
-<!-- ============ Dialog disco ============ -->
+<!-- ============ Scheda disco (sola lettura) ============ -->
+<dialog id="dlg-view">
+  <div class="view">
+    <div class="view-body">
+      <div class="cover view-cover" id="view-cover"></div>
+      <div class="view-info">
+        <p class="view-artista" id="view-artista"></p>
+        <h2 id="view-titolo"></h2>
+        <p class="view-sub" id="view-sub"></p>
+        <div class="tags" id="view-tags"></div>
+        <dl class="view-dl" id="view-dl"></dl>
+      </div>
+    </div>
+    <section class="view-note" id="view-note-box">
+      <h3>Note</h3>
+      <p id="view-note"></p>
+    </section>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost" data-close>Chiudi</button>
+      <button type="button" class="primary" id="view-edit">Modifica</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ Dialog disco (modifica) ============ -->
 <dialog id="dlg-disco">
   <form id="form-disco" method="dialog">
     <h2 id="dlg-disco-title">Nuovo disco</h2>
@@ -131,6 +156,7 @@
       <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
       <label>Prezzo pagato (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Data acquisto <input name="data_acquisto" type="date"></label>
+      <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
     </div>
     <datalist id="generi"></datalist>

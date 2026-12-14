@@ -20,7 +20,8 @@ struct DischiView: View {
     @State private var anno: Int? = nil
     @State private var genere: String? = nil
     @State private var ordine = Ordine.artista
-    @State private var editing: Disco?
+    @State private var editing: Disco?      // nuovo disco
+    @State private var viewing: Disco?      // scheda in sola lettura
     @AppStorage("vistaDischi") private var vista = Vista.griglia
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -69,7 +70,7 @@ struct DischiView: View {
                 case .griglia:
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18)], spacing: 22) {
                         ForEach(filtered) { d in
-                            Button { editing = d } label: { DiscoCard(disco: d) }
+                            Button { viewing = d } label: { DiscoCard(disco: d) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -77,9 +78,9 @@ struct DischiView: View {
                 case .elenco:
                     if !filtered.isEmpty {
                         if compatto {
-                            DiscoElencoCompatto(dischi: filtered) { editing = $0 }
+                            DiscoElencoCompatto(dischi: filtered) { viewing = $0 }
                         } else {
-                            DiscoTabella(dischi: filtered) { editing = $0 }
+                            DiscoTabella(dischi: filtered) { viewing = $0 }
                         }
                     }
                 }
@@ -150,6 +151,7 @@ struct DischiView: View {
                 }
             }
             .sheet(item: $editing) { DiscoEditView(disco: $0) }
+            .sheet(item: $viewing) { DiscoDetailView(discoID: $0.id) }
         }
     }
 }
@@ -275,6 +277,10 @@ struct DiscoEditView: View {
                     TextField("Posizione (es. Scaffale A, ripiano 2)", text: $disco.posizione.orEmpty)
                     TextField("Prezzo pagato (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
                     OptionalDatePicker(title: "Data acquisto", text: $disco.dataAcquisto)
+                    Picker("Comprato", selection: $disco.statoAcquisto) {
+                        Text("—").tag(String?.none)
+                        ForEach(StatoAcquisto.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
+                    }
                 }
                 Section("Note") {
                     TextField("Note", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)

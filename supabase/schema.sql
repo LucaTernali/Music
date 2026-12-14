@@ -20,11 +20,16 @@ create table if not exists public.dischi (
   posizione        text,                     -- dove è riposto (es. "Scaffale A, ripiano 2")
   prezzo           numeric(10,2),
   data_acquisto    date,
+  stato_acquisto   text check (stato_acquisto in ('Nuovo','Usato')),
   copertina_path   text,                     -- percorso nel bucket "copertine"
   note             text,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
 );
+
+-- aggiunta dopo la prima versione (per database già creati)
+alter table public.dischi add column if not exists stato_acquisto text
+  check (stato_acquisto in ('Nuovo','Usato'));
 
 create index if not exists dischi_user_idx    on public.dischi (user_id);
 create index if not exists dischi_artista_idx on public.dischi (user_id, artista);

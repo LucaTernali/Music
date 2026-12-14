@@ -5,6 +5,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Altro'];
 const CONDIZIONI = ['Mint', 'Near Mint', 'VG+', 'VG', 'Good', 'Fair', 'Poor'];
+const STATO_ACQUISTO = ['Nuovo', 'Usato'];
 const BIGLIETTO = ['Da comprare', 'Acquistato', 'Non serve'];
 
 const $ = (s) => document.querySelector(s);
@@ -93,7 +94,7 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['numero_catalogo', 'N. catalogo'], ['condizioni', 'Condizioni'],
-  ['posizione', 'Posizione'], ['prezzo', 'Prezzo'], ['data_acquisto', 'Data acquisto'],
+  ['posizione', 'Posizione'], ['prezzo', 'Prezzo'], ['data_acquisto', 'Data acquisto'], ['stato_acquisto', 'Nuovo/Usato'],
   ['file_copertina', 'File copertina'], ['note', 'Note'],
 ];
 const COLONNE_CONCERTI = [
@@ -280,6 +281,7 @@ function renderDischi() {
       <td>${esc(d.posizione ?? '')}</td>
       <td class="num">${esc(fmtPrezzo(d.prezzo))}</td>
       <td>${esc(fmtData(d.data_acquisto))}</td>
+      <td>${esc(d.stato_acquisto ?? '')}</td>
       <td class="c-note">${esc(d.note ?? '')}</td>
     </tr>`).join('');
   $('#dischi-list').hidden = vista !== 'elenco' || list.length === 0;
@@ -297,15 +299,15 @@ function renderDischi() {
 
 $('#dischi-grid').addEventListener('click', (e) => {
   const card = e.target.closest('.card');
-  if (card) openDisco(dischi.find((d) => d.id === card.dataset.id));
+  if (card) viewDisco(dischi.find((d) => d.id === card.dataset.id));
 });
 $('#dischi-rows').addEventListener('click', (e) => {
   const tr = e.target.closest('tr');
-  if (tr) openDisco(dischi.find((d) => d.id === tr.dataset.id));
+  if (tr) viewDisco(dischi.find((d) => d.id === tr.dataset.id));
 });
 $('#dischi-rows').addEventListener('keydown', (e) => {
   const tr = e.target.closest('tr');
-  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDisco(dischi.find((d) => d.id === tr.dataset.id)); }
+  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); viewDisco(dischi.find((d) => d.id === tr.dataset.id)); }
 });
 
 // Vista griglia / elenco (ricordata su questo browser)
@@ -326,14 +328,57 @@ $('#add-disco').addEventListener('click', () => openDisco(null));
 const fd = $('#form-disco');
 fd.formato.innerHTML = opts(FORMATI);
 fd.condizioni.innerHTML = opts(CONDIZIONI, '—');
+fd.stato_acquisto.innerHTML = opts(STATO_ACQUISTO, '—');
 let editingDisco = null;
 let newCoverBlob = null;
 let removeCover = false;
+
+// ---- Scheda in sola lettura: si entra in modifica solo con "Modifica" ----
+let viewing = null;
+function viewDisco(d) {
+  if (!d) return;
+  viewing = d;
+  const fmtPrezzo = (n) => (n == null ? '' : n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }));
+  const fmtData = (s) => (s ? parseDate(s).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  $('#view-cover').innerHTML = coverHTML(d);
+  $('#view-artista').textContent = d.artista;
+  $('#view-titolo').textContent = d.titolo;
+  $('#view-sub').textContent = [d.anno, d.genere].filter(Boolean).join(' · ');
+  $('#view-tags').innerHTML = [
+    `<span class="tag fmt">${esc(d.formato)}</span>`,
+    d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : '',
+    d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
+  ].join('');
+  const campi = [
+    ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
+    ['Prezzo pagato', fmtPrezzo(d.prezzo)], ['Acquistato il', fmtData(d.data_acquisto)], ['Comprato', d.stato_acquisto],
+  ].filter(([, v]) => v);
+  $('#view-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('#view-note-box').hidden = !d.note;
+  $('#view-note').textContent = d.note ?? '';
+  const dlg = $('#dlg-view');
+  dlg.showModal();
+  dlg.scrollTop = 0; // parte dall'alto (copertina), anche su telefono
+}
+$('#view-edit').addEventListener('click', () => {
+  const d = viewing;
+  $('#dlg-view').close();
+  openDisco(d);
+});
+
+// Chiudendo la modifica di un disco esistente (Annulla, Esc o Salva) si torna alla sua scheda aggiornata.
+let skipReturnToView = false;
+$('#dlg-disco').addEventListener('close', () => {
+  const back = !skipReturnToView && editingDisco && dischi.find((x) => x.id === editingDisco.id);
+  skipReturnToView = false;
+  if (back) viewDisco(back);
+});
 
 function setCoverPreview(html) { $('#cover-preview').innerHTML = html; }
 
 function openDisco(d) {
   editingDisco = d;
+  skipReturnToView = false;
   newCoverBlob = null;
   removeCover = false;
   fd.reset();
@@ -437,6 +482,7 @@ function armedDelete(sel) {
 $('#del-disco').addEventListener('click', async () => {
   if (!armedDelete('#del-disco')) return;
   const d = editingDisco;
+  skipReturnToView = true;
   const { error } = await sb.from('dischi').delete().eq('id', d.id);
   if (error) { $('#disco-msg').textContent = errText(error); return; }
   if (d.copertina_path) await sb.storage.from('copertine').remove([d.copertina_path]);

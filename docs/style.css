@@ -155,3 +155,22 @@ dialog form{padding:24px;display:grid;gap:14px}
 .head-actions{display:flex;gap:8px;margin-bottom:12px}
 .head .head-actions .ghost{margin-bottom:0}
 .head .ghost:disabled{opacity:.6;cursor:progress}
+
+/* ---------- Scheda disco (sola lettura) ---------- */
+#dlg-view{width:min(820px,calc(100vw - 24px))}
+.view{padding:24px;display:grid;gap:20px}
+.view-body{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+.view-cover{width:100%;border-radius:10px;box-shadow:0 8px 24px #0002}
+.view-info{display:grid;gap:8px;align-content:start}
+.view-artista{margin:0;font-weight:600;color:var(--red-ink);font-size:17px}
+.view-info h2{font-size:clamp(26px,4vw,36px)}
+.view-sub{margin:0;color:var(--muted);font-size:17px}
+.view-info .tags{margin:4px 0 8px}
+.view-info .tag{font-size:13px;padding:3px 10px}
+.view-dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px 20px;border-top:1px solid var(--line);padding-top:14px}
+.view-dl dt{font-size:13px;color:var(--muted)}
+.view-dl dd{margin:2px 0 0;font-weight:500}
+.view-note{background:var(--panel);border-radius:var(--radius);padding:14px 16px}
+.view-note h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--muted)}
+.view-note p{margin:0;white-space:pre-line}
+@media(max-width:600px){.view-body{grid-template-columns:1fr}.view-cover{max-width:260px}}

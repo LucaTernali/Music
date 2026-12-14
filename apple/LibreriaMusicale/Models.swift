@@ -12,6 +12,11 @@ enum Condizioni: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum StatoAcquisto: String, CaseIterable, Identifiable {
+    case nuovo = "Nuovo", usato = "Usato"
+    var id: String { rawValue }
+}
+
 enum StatoBiglietto: String, CaseIterable, Identifiable {
     case daComprare = "Da comprare", acquistato = "Acquistato", nonServe = "Non serve"
     var id: String { rawValue }
@@ -46,6 +51,7 @@ struct Disco: Codable, Identifiable, Hashable {
     var posizione: String?
     var prezzo: Double?
     var dataAcquisto: String?
+    var statoAcquisto: String?
     var copertinaPath: String?
     var note: String?
     var createdAt: String?
@@ -54,6 +60,7 @@ struct Disco: Codable, Identifiable, Hashable {
         case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note
         case numeroCatalogo = "numero_catalogo"
         case dataAcquisto = "data_acquisto"
+        case statoAcquisto = "stato_acquisto"
         case copertinaPath = "copertina_path"
         case createdAt = "created_at"
     }
@@ -73,6 +80,7 @@ struct Disco: Codable, Identifiable, Hashable {
         try c.encode(posizione.nilIfBlank, forKey: .posizione)
         try c.encode(prezzo, forKey: .prezzo)
         try c.encode(dataAcquisto.nilIfBlank, forKey: .dataAcquisto)
+        try c.encode(statoAcquisto.nilIfBlank, forKey: .statoAcquisto)
         try c.encode(copertinaPath, forKey: .copertinaPath)
         try c.encode(note.nilIfBlank, forKey: .note)
     }

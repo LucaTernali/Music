@@ -3,7 +3,7 @@ import SwiftUI
 // Vista "Elenco" dei dischi, con i dati sempre in quest'ordine:
 // copertina → artista → album → anno → altri dati → note.
 
-private enum Fmt {
+enum Fmt {
     static func prezzo(_ v: Double?) -> String {
         v.map { $0.formatted(.currency(code: "EUR").locale(Locale(identifier: "it_IT"))) } ?? ""
     }
@@ -42,6 +42,7 @@ struct DiscoTabella: View {
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
         Colonna(titolo: "Prezzo", larghezza: 84, destra: true) { Fmt.prezzo($0.prezzo) },
         Colonna(titolo: "Acquistato il", larghezza: 110) { Fmt.data($0.dataAcquisto) },
+        Colonna(titolo: "Nuovo/Usato", larghezza: 96) { $0.statoAcquisto ?? "" },
     ]
     private let larghezzaNote: CGFloat = 300
     private let larghezzaCopertina: CGFloat = 52
@@ -127,7 +128,7 @@ struct DiscoElencoCompatto: View {
                 Text([d.titolo, d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                 let altri = [d.formato, d.etichetta, d.numeroCatalogo, d.condizioni, d.posizione,
-                             Fmt.prezzo(d.prezzo), Fmt.data(d.dataAcquisto)]
+                             Fmt.prezzo(d.prezzo), Fmt.data(d.dataAcquisto), d.statoAcquisto]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(altri.joined(separator: " · "))
                     .font(.caption)
