@@ -244,6 +244,7 @@ struct DiscoEditView: View {
     @State private var photo: PhotosPickerItem?
     @State private var newCover: Data?
     @State private var removeCover = false
+    @State private var cercaWeb = false
     @State private var busy = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -266,8 +267,11 @@ struct DiscoEditView: View {
                         Cover(url: removeCover ? nil : disco.copertinaPath.flatMap { store.coverURLs[$0] },
                               seed: disco.artista + disco.titolo, image: coverImage)
                             .frame(width: 110)
-                        VStack(alignment: .leading) {
-                            PhotosPicker("Scegli copertina", selection: $photo, matching: .images)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Copertina").font(.headline)
+                            PhotosPicker("Dal dispositivo", selection: $photo, matching: .images)
+                            Button("Dal web (iTunes / Apple Music)") { cercaWeb = true }
+                                .disabled(disco.artista.isEmpty && disco.titolo.isEmpty)
                             if newCover != nil || (disco.copertinaPath != nil && !removeCover) {
                                 Button("Rimuovi copertina", role: .destructive) { newCover = nil; photo = nil; removeCover = true }
                                     .buttonStyle(.borderless)
@@ -323,6 +327,14 @@ struct DiscoEditView: View {
             }
             .confirmationDialog("Eliminare questo disco?", isPresented: $confirmDelete) {
                 Button("Elimina", role: .destructive) { Task { await delete() } }
+            }
+            .sheet(isPresented: $cercaWeb) {
+                ItunesCoverPicker(artista: disco.artista, titolo: disco.titolo) { jpg, anno in
+                    newCover = jpg
+                    photo = nil
+                    removeCover = false
+                    if disco.anno == nil, let anno { disco.anno = anno }   // anno vuoto: lo prende dall'album
+                }
             }
             .onChange(of: photo) { _, item in
                 Task {
