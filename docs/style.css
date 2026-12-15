@@ -240,16 +240,13 @@ body.wide .list .nw{white-space:nowrap}
   body.wide .list th:nth-child(9){width:5.5%}  /* Nuovo/Usato */
   body.wide .list th:nth-child(10){width:5.5%}  /* Condizioni */
   body.wide .list th:nth-child(11){width:6%}  /* Acquistato il */
-  body.wide .list th:nth-child(12){width:68px}  /* Prezzo acquisto */
-  body.wide .list th:nth-child(13){width:88px}  /* Prezzo Amazon */
-  body.wide .list th:nth-child(14){width:88px}  /* Prezzo Discogs */
+  body.wide .list th:nth-child(12){width:74px}  /* Prezzo acquisto */
+  body.wide .list th:nth-child(13){width:99px}  /* Prezzo Amazon */
+  body.wide .list th:nth-child(14){width:99px}  /* Prezzo Discogs */
   body.wide .list th:nth-child(15){width:8%}  /* Luogo acquisto */
   body.wide .list th:nth-child(16){width:5%}  /* N. catalogo */
   body.wide .list th:nth-child(17){width:6%}  /* Posizione */
   body.wide .list td{overflow:hidden}
-  /* Colonne prezzi strette: intestazione un po' più piccola, "Riferimento" resta intero */
-  body.wide .list th:nth-child(n+12):nth-child(-n+14){font-size:14px;padding-left:5px;padding-right:5px}
-  body.wide .list td:nth-child(n+12):nth-child(-n+14){padding-left:5px;padding-right:5px}
   body.wide .list th{overflow-wrap:break-word}
   body.wide .list .c-art,body.wide .list .c-alb,body.wide .list .c-note{min-width:0;max-width:none}
   /* La barra di scorrimento tiene sempre il suo spazio, anche con pochi dischi */
