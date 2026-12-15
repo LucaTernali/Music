@@ -13,6 +13,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const UA = 'LibreriaMusicale/1.0 (uso personale)';
+const IMPOSTAZIONI_VENDITORE = 'https://www.discogs.com/settings/seller';
 
 type Richiesta = {
   mbid?: string; // id dell'edizione su MusicBrainz
@@ -27,13 +28,19 @@ const risposta = (dati: unknown, status = 200) =>
   new Response(JSON.stringify(dati), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 /** token = intestazione Authorization già pronta (OAuth o chiave personale). */
-async function discogs(path: string, token: string) {
+async function discogs(path: string, token: string, diagnosi?: string[]) {
   const r = await fetch(`https://api.discogs.com${path}`, {
     // Con OAuth ogni chiamata vuole un codice monouso (nonce) e un orario nuovi
     headers: { 'User-Agent': UA, Authorization: token.startsWith('OAuth ') ? token
       .replace(/oauth_nonce="[^"]*"/, `oauth_nonce="${crypto.randomUUID().replace(/-/g, '')}"`)
       .replace(/oauth_timestamp="[^"]*"/, `oauth_timestamp="${Math.floor(Date.now() / 1000)}"`) : token },
   });
+  if (diagnosi) {
+    const testo = await r.clone().text();
+    diagnosi.push(`${path.split('?')[0]} → ${r.status} ${testo.slice(0, 300)}`);
+  }
+  // Discogs dà i prezzi suggeriti solo a chi ha compilato le impostazioni venditore
+  if (!r.ok && /seller settings/i.test(await r.clone().text())) throw new Error('impostazioni_venditore');
   if (r.status === 404) return null;
   if (r.status === 401 || r.status === 403) throw new Error('chiave_non_valida');
   if (!r.ok) throw new Error(`Discogs ${r.status}`);
@@ -116,14 +123,15 @@ Deno.serve(async (req) => {
     if (!id) return risposta({ errore: 'non_trovata', messaggio: 'Edizione non trovata su Discogs.' });
 
     const url = `https://www.discogs.com/release/${id}`;
-    const sugg = await discogs(`/marketplace/price_suggestions/${id}`, token);
+    const diagnosi: string[] = [`release ${id} (accesso ${token.startsWith('OAuth') ? 'OAuth' : 'chiave'})`];
+    const sugg = await discogs(`/marketplace/price_suggestions/${id}`, token, diagnosi).finally(() => console.log('diagnosi', JSON.stringify(diagnosi)));
     const valori = Object.values(sugg ?? {})
       .map((x: any) => Number(x?.value))
       .filter((v) => Number.isFinite(v) && v > 0);
     if (!valori.length) {
       return risposta({
         errore: 'senza_prezzi', discogs_id: id, url,
-        messaggio: 'Discogs non ha prezzi suggeriti per questa edizione (o mancano le impostazioni venditore).',
+        messaggio: 'Discogs non ha prezzi suggeriti per questa edizione.',
       });
     }
     const valuta = (Object.values(sugg)[0] as any)?.currency ?? 'EUR';
@@ -131,6 +139,10 @@ Deno.serve(async (req) => {
     return risposta({ discogs_id: id, url, prezzo: Math.trunc(media), valuta, condizioni: valori.length });
   } catch (e) {
     const m = String((e as Error).message ?? e);
+    if (m === 'impostazioni_venditore') return risposta({
+      errore: 'impostazioni_venditore', url: IMPOSTAZIONI_VENDITORE,
+      messaggio: 'Su Discogs mancano le impostazioni venditore: compilale (valuta EUR) e riprova. Non devi mettere in vendita nulla.',
+    });
     if (m === 'chiave_non_valida') return risposta({ errore: 'chiave_non_valida', messaggio: 'Discogs rifiuta la richiesta: ricollega l’account oppure controlla le impostazioni venditore.' });
     return risposta({ errore: 'discogs', messaggio: m }, 502);
   }

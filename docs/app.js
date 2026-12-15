@@ -642,7 +642,9 @@ function mostraDati(nuovaScelta = true) {
     <p class="web-tit">Dati da inserire nel disco</p>
     ${righe.join('')}${copEd}
     ${dc?.stato === 'carico' ? '<p class="muted web-nota">Cerco il prezzo su Discogs…</p>' : ''}
-    ${dc?.stato === 'no' && !CHIEDI_CHIAVE.includes(dc.errore) ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
+    ${dc?.stato === 'no' && !CHIEDI_CHIAVE.includes(dc.errore) ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.errore === 'impostazioni_venditore'
+      ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">Apri le impostazioni venditore</a> <button type="button" class="link" id="discogs-riprova">Riprova</button>`
+      : dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
     ${dc?.stato === 'no' && CHIEDI_CHIAVE.includes(dc.errore) ? formChiaveDiscogs(dc) : ''}
     <p class="muted web-nota">${ed ? 'Dati dell’edizione scelta su MusicBrainz' : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
     <button type="button" class="primary" id="web-applica">Inserisci i dati selezionati</button>`;
@@ -718,6 +720,7 @@ $('#mb-list').addEventListener('click', (e) => {
 $('#web-dati').addEventListener('click', async (e) => {
   if (e.target.id === 'discogs-salva') return salvaChiaveDiscogs();
   if (e.target.id === 'discogs-collega') return collegaDiscogs();
+  if (e.target.id === 'discogs-riprova') { if (web.edizione) delete web.discogs[web.edizione.id]; return mostraDati(false); }
   if (e.target.id !== 'web-applica') return;
   const btn = e.target;
   for (const c of $('#web-dati').querySelectorAll('input[data-k]:checked')) fd[c.dataset.k].value = c.value;
