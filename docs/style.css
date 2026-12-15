@@ -217,7 +217,7 @@ body.wide .list .nw{white-space:nowrap}
   body.wide #app > .band{flex:none}
   body.wide main.wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding-bottom:14px}
   body.wide #tab-dischi{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-  body.wide #tab-dischi > .toolbar,body.wide #tab-dischi > .filters{flex:none}
+  body.wide #tab-dischi > .toolbar,body.wide #tab-dischi > .filters,body.wide #tab-dischi > .totali{flex:none}
   body.wide #dischi-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
   body.wide .version{display:none}
 }
@@ -272,3 +272,11 @@ body.wide .list .nw{white-space:nowrap}
 
 /* Parole dei titoli che non vanno mai spezzate */
 .list th .intera{white-space:nowrap;hyphens:none;-webkit-hyphens:none;overflow-wrap:normal}
+
+/* ---------- Prezzo collezione (totali delle righe filtrate) ---------- */
+.totali{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 20px}
+.totale{flex:0 1 230px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:var(--panel);border-radius:var(--radius)}
+.totale .t-tit{font-size:13px;font-weight:600;white-space:nowrap;line-height:1.25;color:var(--red-ink)}
+.totale .t-tit b{font-size:15px}
+.totale .t-val{font-size:18px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.totale{flex:1 1 100%}}

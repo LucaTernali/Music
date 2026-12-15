@@ -308,6 +308,12 @@ function renderDischi() {
   $('#f-reset').style.visibility = FILTRI.some((id) => $(id).value) ? 'visible' : 'hidden';
   $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi` : '';
   $('#n-dischi').textContent = dischi.length || '';
+  // Totali dei prezzi delle righe mostrate (rispettano filtri e ricerca)
+  const euro = (n) => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+  const somma = (k) => list.reduce((t, d) => t + (Number(d[k]) || 0), 0);
+  $('#tot-acquisto').textContent = euro(somma('prezzo'));
+  $('#tot-amazon').textContent = euro(somma('prezzo_amazon'));
+  $('#tot-discogs').textContent = euro(somma('prezzo_discogs'));
   const vuoto = dischi.length ? 'Nessun disco corrisponde alla ricerca.' : 'Nessun disco. Aggiungi il primo con “+ Aggiungi disco”.';
   // Nell'elenco il messaggio sta dentro la tabella, così intestazione e colonne restano al loro posto
   $('#dischi-empty').hidden = list.length > 0 || vista === 'elenco';

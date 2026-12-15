@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-3">
+<link rel="stylesheet" href="style.css?v=2026.12.15-4">
 </head>
 <body>
 
@@ -92,6 +92,11 @@
         <button type="button" class="link" id="f-reset" style="visibility:hidden">Azzera filtri</button>
         <span id="f-count" class="muted"></span>
       </div>
+      <div class="totali" role="group" aria-label="Prezzo collezione">
+        <div class="totale"><span class="t-tit">Prezzo collezione<br><b>Acquisto</b></span><span class="t-val" id="tot-acquisto">0,00 €</span></div>
+        <div class="totale"><span class="t-tit">Prezzo collezione<br><b>Amazon</b></span><span class="t-val" id="tot-amazon">0,00 €</span></div>
+        <div class="totale"><span class="t-tit">Prezzo collezione<br><b>Discogs</b></span><span class="t-val" id="tot-discogs">0,00 €</span></div>
+      </div>
       <div id="dischi-grid" class="grid"></div>
       <div id="dischi-list" class="scroll list-wrap" hidden>
         <table class="list">
@@ -120,7 +125,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-3</p>
+  <p class="version">Versione 2026.12.15-4</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -239,6 +244,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-3"></script>
+<script type="module" src="app.js?v=2026.12.15-4"></script>
 </body>
 </html>
