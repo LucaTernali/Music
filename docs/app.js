@@ -559,13 +559,46 @@ async function prezzoDiscogs(ed) {
 const CHIEDI_CHIAVE = ['manca_chiave', 'chiave_non_valida'];
 const formChiaveDiscogs = (dc) => `
   <div class="discogs-chiave">
-    <p><b>Prezzo Discogs:</b> ${dc.errore === 'manca_chiave' ? 'serve la tua chiave personale Discogs (te la chiedo solo questa volta).' : esc(dc.messaggio)}</p>
-    <ol>
-      <li>Su <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Discogs → Settings → Developers</a> premi <b>Generate new token</b> e copia la chiave.</li>
-      <li>In <a href="https://www.discogs.com/settings/seller" target="_blank" rel="noopener">Seller Settings</a> scegli la valuta <b>EUR</b> e salva (non devi mettere in vendita nulla).</li>
-    </ol>
-    <div class="con-pulsante"><input type="password" id="discogs-token" placeholder="Incolla qui la chiave Discogs" autocomplete="off" spellcheck="false"><button type="button" class="ghost" id="discogs-salva">Salva chiave</button></div>
+    <p><b>Prezzo Discogs:</b> ${dc.errore === 'manca_chiave' ? 'collega il tuo account Discogs (solo la prima volta).' : esc(dc.messaggio)}</p>
+    <button type="button" class="primary" id="discogs-collega">Collega il tuo account Discogs</button>
+    <p class="muted web-nota">Si apre Discogs: accedi con il tuo account (la password la vede solo Discogs) e premi <b>Authorize</b>.
+      Poi, se non l’hai già fatto, in <a href="https://www.discogs.com/settings/seller" target="_blank" rel="noopener">Seller Settings</a> scegli la valuta <b>EUR</b>: senza, Discogs non dà i prezzi suggeriti (non devi vendere nulla).</p>
+    <details><summary class="muted">Oppure usa una chiave personale Discogs</summary>
+      <p class="muted web-nota">Su <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Settings → Developers</a> premi <b>Generate new token</b>, copia la chiave e incollala qui.</p>
+      <div class="con-pulsante"><input type="password" id="discogs-token" placeholder="Incolla qui la chiave Discogs" autocomplete="off" spellcheck="false"><button type="button" class="ghost" id="discogs-salva">Salva chiave</button></div>
+    </details>
   </div>`;
+
+// ---------- Collega Discogs (accesso ufficiale su discogs.com, OAuth) ----------
+async function collegaDiscogs() {
+  // La finestra va aperta subito (al clic), altrimenti il browser la blocca
+  const fin = window.open('about:blank', 'discogs', 'width=620,height=760');
+  const btn = $('#discogs-collega'); if (btn) { btn.disabled = true; btn.textContent = 'Apro Discogs…'; }
+  try {
+    const ritorno = new URL('discogs-collegato.html', location.href).href;
+    const { data, error } = await sb.functions.invoke('discogs-collega', { body: { azione: 'inizia', ritorno } });
+    if (error || !data?.url) throw new Error(data?.messaggio || 'Discogs non risponde: riprova tra poco.');
+    if (fin) fin.location.href = data.url; else location.href = data.url;
+  } catch (e) {
+    fin?.close();
+    toast(e.message);
+    if (btn) { btn.disabled = false; btn.textContent = 'Collega il tuo account Discogs'; }
+  }
+}
+// La pagina di ritorno avvisa qui (stessa origine): BroadcastChannel o, in mancanza, localStorage
+function esitoCollegamento(d) {
+  if (!d?.discogs) return;
+  if (d.discogs === 'ok') {
+    toast(d.utente ? `Discogs collegato come ${d.utente}.` : 'Discogs collegato.');
+    for (const k of Object.keys(web.discogs)) if (web.discogs[k].stato === 'no') delete web.discogs[k];
+    if (web.edizione) mostraDati(false); // ricalcola subito il prezzo
+  } else {
+    toast(d.discogs === 'annullato' ? 'Collegamento a Discogs annullato.' : 'Collegamento a Discogs non riuscito: riprova.');
+    const btn = $('#discogs-collega'); if (btn) { btn.disabled = false; btn.textContent = 'Collega il tuo account Discogs'; }
+  }
+}
+try { new BroadcastChannel('discogs').onmessage = (e) => esitoCollegamento(e.data); } catch {}
+window.addEventListener('storage', (e) => { if (e.key === 'discogs-esito' && e.newValue) esitoCollegamento(JSON.parse(e.newValue)); });
 async function salvaChiaveDiscogs() {
   const v = $('#discogs-token')?.value.trim();
   if (!v) return;
@@ -684,6 +717,7 @@ $('#mb-list').addEventListener('click', (e) => {
 
 $('#web-dati').addEventListener('click', async (e) => {
   if (e.target.id === 'discogs-salva') return salvaChiaveDiscogs();
+  if (e.target.id === 'discogs-collega') return collegaDiscogs();
   if (e.target.id !== 'web-applica') return;
   const btn = e.target;
   for (const c of $('#web-dati').querySelectorAll('input[data-k]:checked')) fd[c.dataset.k].value = c.value;

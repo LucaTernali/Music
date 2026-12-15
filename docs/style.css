@@ -337,3 +337,6 @@ body.wide .list .nw{white-space:nowrap}
 .discogs-chiave p{margin:0 0 6px}
 .discogs-chiave ol{margin:0 0 8px;padding-left:20px}
 .discogs-chiave li{margin:2px 0}
+.discogs-chiave .primary{margin:2px 0 6px}
+.discogs-chiave details{margin-top:4px}
+.discogs-chiave summary{cursor:pointer;font-size:13px}

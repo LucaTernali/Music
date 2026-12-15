@@ -2,8 +2,8 @@
 // Trova l'edizione su Discogs (collegamento in MusicBrainz, poi codice a barre, poi N. catalogo)
 // e restituisce la media dei prezzi suggeriti da Discogs per le varie condizioni, senza centesimi.
 //
-// La chiave personale Discogs la chiede l'app la prima volta e sta nella tabella "impostazioni"
-// (leggibile solo dal proprietario). In alternativa: segreto DISCOGS_TOKEN su Supabase.
+// Accesso a Discogs: l'account collegato con "Collega Discogs" (OAuth, tabella "impostazioni"),
+// oppure una chiave personale incollata nell'app, oppure il segreto DISCOGS_TOKEN su Supabase.
 // Discogs dà i prezzi suggeriti solo se nel tuo account Discogs sono compilate le
 // impostazioni venditore (Settings → Seller Settings, valuta EUR).
 
@@ -26,9 +26,13 @@ type Richiesta = {
 const risposta = (dati: unknown, status = 200) =>
   new Response(JSON.stringify(dati), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
+/** token = intestazione Authorization già pronta (OAuth o chiave personale). */
 async function discogs(path: string, token: string) {
   const r = await fetch(`https://api.discogs.com${path}`, {
-    headers: { 'User-Agent': UA, Authorization: `Discogs token=${token}` },
+    // Con OAuth ogni chiamata vuole un codice monouso (nonce) e un orario nuovi
+    headers: { 'User-Agent': UA, Authorization: token.startsWith('OAuth ') ? token
+      .replace(/oauth_nonce="[^"]*"/, `oauth_nonce="${crypto.randomUUID().replace(/-/g, '')}"`)
+      .replace(/oauth_timestamp="[^"]*"/, `oauth_timestamp="${Math.floor(Date.now() / 1000)}"`) : token },
   });
   if (r.status === 404) return null;
   if (r.status === 401 || r.status === 403) throw new Error('chiave_non_valida');
@@ -74,24 +78,35 @@ async function cerca(q: Richiesta, token: string): Promise<number | null> {
   return null;
 }
 
-/** Chiave Discogs dell'utente che chiama (con i suoi permessi: legge solo la propria riga). */
+/** Intestazione Authorization per l'utente che chiama (con i suoi permessi: legge solo la propria riga). */
 async function chiaveUtente(req: Request): Promise<string | null> {
   const url = Deno.env.get('SUPABASE_URL');
   const apikey = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY');
   const auth = req.headers.get('Authorization');
   if (!url || !apikey || !auth) return null;
-  const r = await fetch(`${url}/rest/v1/impostazioni?select=discogs_token&limit=1`, {
+  const r = await fetch(`${url}/rest/v1/impostazioni?select=discogs_token,discogs_oauth_token,discogs_oauth_secret&limit=1`, {
     headers: { apikey, Authorization: auth },
   });
   if (!r.ok) return null;
   const [riga] = await r.json();
-  return riga?.discogs_token?.trim() || null;
+  const ck = Deno.env.get('DISCOGS_CONSUMER_KEY'), cs = Deno.env.get('DISCOGS_CONSUMER_SECRET');
+  if (riga?.discogs_oauth_token && riga?.discogs_oauth_secret && ck && cs) {
+    const campi: Record<string, string> = {
+      oauth_consumer_key: ck, oauth_nonce: crypto.randomUUID().replace(/-/g, ''), oauth_token: riga.discogs_oauth_token,
+      oauth_signature: `${cs}&${riga.discogs_oauth_secret}`, oauth_signature_method: 'PLAINTEXT',
+      oauth_timestamp: String(Math.floor(Date.now() / 1000)),
+    };
+    return 'OAuth ' + Object.entries(campi).map(([k, v]) => `${k}="${encodeURIComponent(v)}"`).join(', ');
+  }
+  const t = riga?.discogs_token?.trim();
+  return t ? `Discogs token=${t}` : null;
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  const token = (await chiaveUtente(req)) ?? Deno.env.get('DISCOGS_TOKEN');
-  if (!token) return risposta({ errore: 'manca_chiave', messaggio: 'Serve la tua chiave Discogs.' });
+  const globale = Deno.env.get('DISCOGS_TOKEN');
+  const token = (await chiaveUtente(req)) ?? (globale ? `Discogs token=${globale}` : null);
+  if (!token) return risposta({ errore: 'manca_chiave', messaggio: 'Collega il tuo account Discogs.' });
 
   let q: Richiesta;
   try { q = await req.json(); } catch { return risposta({ errore: 'richiesta' }, 400); }
@@ -116,7 +131,7 @@ Deno.serve(async (req) => {
     return risposta({ discogs_id: id, url, prezzo: Math.trunc(media), valuta, condizioni: valori.length });
   } catch (e) {
     const m = String((e as Error).message ?? e);
-    if (m === 'chiave_non_valida') return risposta({ errore: 'chiave_non_valida', messaggio: 'Discogs rifiuta la richiesta: chiave non valida oppure mancano le impostazioni venditore.' });
+    if (m === 'chiave_non_valida') return risposta({ errore: 'chiave_non_valida', messaggio: 'Discogs rifiuta la richiesta: ricollega l’account oppure controlla le impostazioni venditore.' });
     return risposta({ errore: 'discogs', messaggio: m }, 502);
   }
 });

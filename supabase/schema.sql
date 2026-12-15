@@ -135,3 +135,18 @@ create policy "impostazioni proprie" on public.impostazioni
   for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
+
+-- "Collega Discogs" (OAuth): collegamento salvato per utente
+alter table public.impostazioni add column if not exists discogs_oauth_token text;
+alter table public.impostazioni add column if not exists discogs_oauth_secret text;
+alter table public.impostazioni add column if not exists discogs_utente text;
+-- Collegamenti in corso (pochi minuti), usati solo dalla funzione discogs-collega con la chiave di servizio
+create table if not exists public.discogs_collegamenti (
+  req_token text primary key,
+  req_secret text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  ritorno text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.discogs_collegamenti enable row level security;
+revoke all on public.discogs_collegamenti from anon, authenticated;
