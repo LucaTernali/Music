@@ -188,6 +188,9 @@ struct DiscogsEsito: Decodable {
     let condizioni: Int?
     let url: String?
     let messaggio: String?
+    var errore: String? = nil
+    /// Manca la chiave Discogs o Discogs la rifiuta: l'app la chiede
+    var chiediChiave: Bool { errore == "manca_chiave" || errore == "chiave_non_valida" }
 }
 
 enum Discogs {
@@ -203,6 +206,13 @@ enum Discogs {
         } catch {
             return DiscogsEsito(prezzo: nil, condizioni: nil, url: nil, messaggio: "Discogs non risponde: riprova più tardi.")
         }
+    }
+
+    /// Salva la chiave personale Discogs nella tabella "impostazioni" (leggibile solo dal proprietario).
+    static func salvaChiave(_ chiave: String) async throws {
+        struct Riga: Encodable { let user_id: UUID; let discogs_token: String; let updated_at: Date }
+        let uid = try await supabase.auth.session.user.id
+        try await supabase.from("impostazioni").upsert(Riga(user_id: uid, discogs_token: chiave, updated_at: Date())).execute()
     }
 }
 
@@ -260,6 +270,8 @@ struct WebAlbumPicker: View {
     @State private var ricercaMB: Task<Void, Never>?
     @State private var discogs: [String: DiscogsEsito] = [:]
     @State private var discogsInCorso: Set<String> = []
+    @State private var chiave = ""
+    @State private var salvandoChiave = false
 
     @State private var spunte: [CampoWeb: Bool] = [:]
     @State private var copertinaEdizione = true
@@ -373,6 +385,8 @@ struct WebAlbumPicker: View {
             }
             if let e = edizione, discogsInCorso.contains(e.id) {
                 Text("Cerco il prezzo su Discogs…").font(.caption).foregroundStyle(.secondary)
+            } else if let esito = esitoDiscogs, esito.chiediChiave {
+                chiaveDiscogs(esito)
             } else if let esito = esitoDiscogs, esito.prezzo == nil {
                 Text("Prezzo Discogs: " + (esito.messaggio ?? "non disponibile.")).font(.caption).foregroundStyle(.secondary)
             }
@@ -417,6 +431,41 @@ struct WebAlbumPicker: View {
     }
 
     private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
+
+    /// La prima volta (o se Discogs la rifiuta) chiede la chiave personale Discogs.
+    private func chiaveDiscogs(_ esito: DiscogsEsito) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(Text("Prezzo Discogs:").bold()) " + (esito.errore == "manca_chiave"
+                 ? "serve la tua chiave personale Discogs (te la chiedo solo questa volta)." : (esito.messaggio ?? "")))
+            Text("1. Su [Discogs → Settings → Developers](https://www.discogs.com/settings/developers) premi **Generate new token** e copia la chiave.")
+            Text("2. In [Seller Settings](https://www.discogs.com/settings/seller) scegli la valuta **EUR** e salva (non devi mettere in vendita nulla).")
+            HStack {
+                SecureField("Incolla qui la chiave Discogs", text: $chiave)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await salvaChiave() } }
+                Button(salvandoChiave ? "Salvo…" : "Salva chiave") { Task { await salvaChiave() } }
+                    .disabled(chiave.trimmingCharacters(in: .whitespaces).isEmpty || salvandoChiave)
+            }
+        }
+        .font(.callout)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
+    }
+
+    private func salvaChiave() async {
+        let v = chiave.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty else { return }
+        salvandoChiave = true; defer { salvandoChiave = false }
+        do {
+            try await Discogs.salvaChiave(v)
+            chiave = ""
+            discogs = discogs.filter { $0.value.prezzo != nil }   // riprova subito con la chiave nuova
+            if let e = edizione { await caricaDiscogs(e) }
+        } catch {
+            discogs[edizione?.id ?? ""] = DiscogsEsito(prezzo: nil, condizioni: nil, url: nil,
+                                                      messaggio: "Non sono riuscito a salvare la chiave.", errore: "chiave_non_valida")
+        }
+    }
 
     private func caricaDiscogs(_ e: MBEdizione) async {
         guard discogs[e.id] == nil, !discogsInCorso.contains(e.id) else { return }
