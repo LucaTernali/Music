@@ -100,6 +100,10 @@ struct DischiView: View {
                     }
                 }
             }
+            // Prezzo collezione: totali dei dischi mostrati (seguono filtri e ricerca)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TotaliCollezione(dischi: filtered, compatto: compatto)
+            }
             .navigationTitle(filtriAttivi || !search.isEmpty
                              ? "Dischi (\(filtered.count) di \(store.dischi.count))"
                              : "Dischi (\(store.dischi.count))")

@@ -179,3 +179,46 @@ struct DiscoElencoCompatto: View {
         .contentShape(Rectangle())
     }
 }
+
+
+/// Tre caselle "Prezzo collezione": Acquisto, Amazon e Discogs.
+/// Sommano i prezzi dei dischi passati (quelli filtrati); un prezzo mancante vale zero.
+struct TotaliCollezione: View {
+    let dischi: [Disco]
+    var compatto = false
+
+    private func somma(_ k: KeyPath<Disco, Double?>) -> Double {
+        dischi.reduce(0) { $0 + ($1[keyPath: k] ?? 0) }
+    }
+
+    var body: some View {
+        let caselle = [("Acquisto", somma(\.prezzo)), ("Amazon", somma(\.prezzoAmazon)), ("Discogs", somma(\.prezzoDiscogs))]
+        let layout = compatto ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            ForEach(caselle, id: \.0) { c in
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Prezzo collezione").font(.caption.weight(.semibold))
+                        Text(c.0).font(.callout.weight(.semibold))
+                    }
+                    .foregroundStyle(Color.vinile)
+                    .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(Fmt.prezzo(c.1))
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(maxWidth: compatto ? .infinity : 240)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            }
+            if !compatto { Spacer(minLength: 0) }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Prezzo collezione")
+    }
+}
