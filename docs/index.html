@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-10">
+<link rel="stylesheet" href="style.css?v=2026.12.15-11">
 </head>
 <body>
 
@@ -130,7 +130,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-10</p>
+  <p class="version">Versione 2026.12.15-11</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -191,7 +191,7 @@
       <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
       <label>Data acquisto <input name="data_acquisto" type="date"></label>
       <label>Prezzo acquisto (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
-      <label>Prezzo riferimento Amazon (€) <input name="prezzo_amazon" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label>Prezzo riferimento Amazon (€) <span class="con-pulsante"><input name="prezzo_amazon" type="number" min="0" step="0.01" inputmode="decimal"><button type="button" class="ghost" id="amazon-apri" title="Apre Amazon.it su questo disco: guarda il prezzo e scrivilo qui">Amazon ↗</button></span></label>
       <label>Prezzo stimato Discogs (€) <input name="prezzo_discogs" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
@@ -260,6 +260,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-10"></script>
+<script type="module" src="app.js?v=2026.12.15-11"></script>
 </body>
 </html>

@@ -330,3 +330,6 @@ body.wide .list .nw{white-space:nowrap}
 .web-nota{margin:2px 0 4px;font-size:12.5px}
 .web-dati .primary{align-self:flex-start}
 .mb-item{flex:none;height:auto;width:100%;white-space:normal;justify-content:flex-start}
+.con-pulsante{display:flex;gap:8px;align-items:stretch}
+.con-pulsante input{flex:1 1 auto;min-width:0}
+.con-pulsante .ghost{flex:none;white-space:nowrap;padding:0 10px;font-size:13.5px}

@@ -450,6 +450,7 @@ function openDisco(d) {
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
   webBox(false);
+  web.asin = '';
   resetDelete('#del-disco', !d);
   $('#dlg-disco').showModal();
 }
@@ -467,7 +468,7 @@ $('#cover-file').addEventListener('change', async (e) => {
 // ---------- Dal web: copertina (iTunes / Apple Music) e dati dell'edizione (MusicBrainz) ----------
 // 1) copertine da iTunes  2) edizioni da MusicBrainz (etichetta, N. catalogo, anno, formato)
 // 3) riepilogo: scegli quali campi del disco compilare.
-const web = { itunes: [], mb: [], album: null, edizione: null, mbTimer: 0, mbUltima: 0 };
+const web = { itunes: [], mb: [], album: null, edizione: null, mbTimer: 0, mbUltima: 0, spunte: {}, discogs: {}, asin: '' };
 const normTxt = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const webBox = (on) => { $('#itunes-box').hidden = !on; if (!on) { $('#itunes-grid').innerHTML = ''; $('#mb-list').innerHTML = ''; $('#web-dati').innerHTML = ''; } };
 const webMsg = (sel, t) => { $(sel).textContent = t; };
@@ -538,9 +539,27 @@ async function mostraEdizioni(artista, titolo) {
 }
 
 // Riepilogo dei campi: spuntati quelli vuoti, gli altri si spuntano per sovrascriverli
-function mostraDati() {
+// Prezzo stimato Discogs dell'edizione: media dei prezzi suggeriti, senza centesimi (funzione su Supabase)
+async function prezzoDiscogs(ed) {
+  if (web.discogs[ed.id]) return;
+  web.discogs[ed.id] = { stato: 'carico' };
+  try {
+    const { data, error } = await sb.functions.invoke('discogs-prezzo', {
+      body: { mbid: ed.id, artista: ed['artist-credit']?.[0]?.name || fd.artista.value.trim(), titolo: ed.title,
+              catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed) },
+    });
+    if (error) throw error;
+    web.discogs[ed.id] = data?.prezzo != null ? { stato: 'ok', ...data } : { stato: 'no', ...data };
+  } catch { web.discogs[ed.id] = { stato: 'no', messaggio: 'Discogs non risponde: riprova più tardi.' }; }
+  if (web.edizione === ed) mostraDati(false);
+}
+
+function mostraDati(nuovaScelta = true) {
   const al = web.album, ed = web.edizione;
+  if (nuovaScelta) web.spunte = {};
   if (!al && !ed) { $('#web-dati').innerHTML = ''; return; }
+  if (ed) prezzoDiscogs(ed);
+  const dc = ed ? web.discogs[ed.id] : null;
   const nuovo = !editingDisco;
   const v = {
     titolo: ed?.title || titoloPulito(al?.collectionName),
@@ -549,21 +568,25 @@ function mostraDati() {
     numero_catalogo: ed ? mbCatalogo(ed) : '',
     formato: ed ? mbFormato(ed) : '',
     genere: al?.primaryGenreName || '',
+    prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzo) : '',
   };
-  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere' };
+  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs' };
   const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
     const ora = fd[k].value.trim();
     const uguale = ora === String(x);
     // Spuntato se il campo è vuoto o cambia solo maiuscole/accenti; altrimenti lo spunti tu per sovrascrivere
-    const spunta = !ora || normTxt(ora) === normTxt(String(x)) || (k === 'formato' && nuovo);
+    const spunta = web.spunte[k] ?? (!ora || normTxt(ora) === normTxt(String(x)) || (k === 'formato' && nuovo));
+    const mostra = k === 'prezzo_discogs' ? `${x} € <span class="muted">(media di ${dc.condizioni} condizioni)</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
     return `<label class="web-campo"><input type="checkbox" data-k="${k}" value="${esc(x)}" ${spunta && !uguale ? 'checked' : ''} ${uguale ? 'disabled' : ''}>
-      <span><b>${nomi[k]}:</b> ${esc(x)}${ora && !uguale ? ` <span class="muted">(ora: ${esc(ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
+      <span><b>${nomi[k]}:</b> ${mostra}${ora && !uguale ? ` <span class="muted">(ora: ${esc(ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
   });
   const copEd = ed && !web.copertinaScelta
     ? `<label class="web-campo"><input type="checkbox" id="web-cop-ed" checked><span><b>Copertina:</b> quella di questa edizione (se disponibile)</span></label>` : '';
   $('#web-dati').innerHTML = `
     <p class="web-tit">Dati da inserire nel disco</p>
     ${righe.join('')}${copEd}
+    ${dc?.stato === 'carico' ? '<p class="muted web-nota">Cerco il prezzo su Discogs…</p>' : ''}
+    ${dc?.stato === 'no' ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
     <p class="muted web-nota">${ed ? 'Dati dell’edizione scelta su MusicBrainz' : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
     <button type="button" class="primary" id="web-applica">Inserisci i dati selezionati</button>`;
 }
@@ -629,6 +652,7 @@ $('#mb-list').addEventListener('click', (e) => {
   if (!b) return;
   const r = web.mb[+b.dataset.i];
   web.edizione = web.edizione === r ? null : r; // secondo clic: deseleziona
+  if (web.edizione?.asin) web.asin = web.edizione.asin; // per "Apri su Amazon"
   for (const el of $('#mb-list').children) el.classList.toggle('scelto', web.edizione && el === b);
   mostraDati();
   $('#web-dati').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -647,6 +671,17 @@ $('#web-dati').addEventListener('click', async (e) => {
   toast('Dati inseriti: controlla e premi Salva.');
 });
 $('#itunes-close').addEventListener('click', () => webBox(false));
+// Le spunte cambiate a mano restano anche quando arriva il prezzo Discogs
+$('#web-dati').addEventListener('change', (e) => { if (e.target.dataset?.k) web.spunte[e.target.dataset.k] = e.target.checked; });
+
+// ---------- Apri su Amazon (il prezzo lo scrivi tu: Amazon non permette di leggerlo) ----------
+$('#amazon-apri').addEventListener('click', () => {
+  const parola = { 'Vinile LP': 'vinile', 'Vinile 7"': 'vinile 7', 'Vinile 12"': 'vinile', CD: 'cd', Cassetta: 'musicassetta' }[fd.formato.value] || '';
+  const url = web.asin
+    ? `https://www.amazon.it/dp/${encodeURIComponent(web.asin)}`
+    : `https://www.amazon.it/s?k=${encodeURIComponent([fd.artista.value, fd.titolo.value, parola].map((s) => s.trim()).filter(Boolean).join(' '))}`;
+  window.open(url, '_blank', 'noopener');
+});
 
 $('#cover-remove').addEventListener('click', () => {
   newCoverBlob = null;
