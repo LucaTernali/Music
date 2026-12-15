@@ -44,8 +44,8 @@ struct DiscoTabella: View {
         Colonna(titolo: "Nuovo/Usato", larghezza: 122) { $0.statoAcquisto ?? "" },
         Colonna(titolo: "Condizioni", larghezza: 112) { $0.condizioni ?? "" },
         Colonna(titolo: "Acquistato il", larghezza: 124) { Fmt.data($0.dataAcquisto) },
-        Colonna(titolo: "Prezzo Riferimento Amazon", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoAmazon) },
-        Colonna(titolo: "Prezzo Stimato Discogs", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoDiscogs) },
+        Colonna(titolo: "Prezzo\nRiferimento\nAmazon", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoAmazon) },
+        Colonna(titolo: "Prezzo\nStimato\nDiscogs", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoDiscogs) },
         Colonna(titolo: "Prezzo acquisto", larghezza: 110, destra: true) { Fmt.prezzo($0.prezzo) },
         Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.note ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
@@ -87,11 +87,12 @@ struct DiscoTabella: View {
     }
 
     private var intestazione: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .bottom, spacing: 12) {
             Color.clear.frame(width: larghezzaCopertina, height: 1)
             ForEach(colonne, id: \.titolo) { c in
                 Text(c.titolo)
-                    .lineLimit(1)
+                    .lineLimit(3)               // i titoli con "\n" vanno su più righe
+                    .multilineTextAlignment(c.destra ? .trailing : .leading)
                     .minimumScaleFactor(0.85)
                     .frame(width: c.larghezza, alignment: c.destra ? .trailing : .leading)
             }
