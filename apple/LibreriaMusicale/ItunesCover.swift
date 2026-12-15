@@ -435,8 +435,9 @@ struct WebAlbumPicker: View {
     /// La prima volta (o se Discogs la rifiuta) chiede la chiave personale Discogs.
     private func chiaveDiscogs(_ esito: DiscogsEsito) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(Text("Prezzo Discogs:").bold()) " + (esito.errore == "manca_chiave"
-                 ? "serve la tua chiave personale Discogs (te la chiedo solo questa volta)." : (esito.messaggio ?? "")))
+            Text("Prezzo Discogs:").bold()
+                + Text(" " + (esito.errore == "manca_chiave"
+                              ? "serve la tua chiave personale Discogs (te la chiedo solo questa volta)." : (esito.messaggio ?? "")))
             Text("1. Su [Discogs → Settings → Developers](https://www.discogs.com/settings/developers) premi **Generate new token** e copia la chiave.")
             Text("2. In [Seller Settings](https://www.discogs.com/settings/seller) scegli la valuta **EUR** e salva (non devi mettere in vendita nulla).")
             HStack {
