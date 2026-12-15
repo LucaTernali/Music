@@ -270,7 +270,7 @@ struct DiscoEditView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Copertina").font(.headline)
                             PhotosPicker("Dal dispositivo", selection: $photo, matching: .images)
-                            Button("Dal web (iTunes / Apple Music)") { cercaWeb = true }
+                            Button("Dal web (iTunes / MusicBrainz)") { cercaWeb = true }
                                 .disabled(disco.artista.isEmpty && disco.titolo.isEmpty)
                             if newCover != nil || (disco.copertinaPath != nil && !removeCover) {
                                 Button("Rimuovi copertina", role: .destructive) { newCover = nil; photo = nil; removeCover = true }
@@ -329,11 +329,12 @@ struct DiscoEditView: View {
                 Button("Elimina", role: .destructive) { Task { await delete() } }
             }
             .sheet(isPresented: $cercaWeb) {
-                ItunesCoverPicker(artista: disco.artista, titolo: disco.titolo) { jpg, anno in
+                WebAlbumPicker(disco: disco, nuovo: disco.id == nil) { jpg in
                     newCover = jpg
                     photo = nil
                     removeCover = false
-                    if disco.anno == nil, let anno { disco.anno = anno }   // anno vuoto: lo prende dall'album
+                } onApply: { campi in
+                    for (campo, valore) in campi { campo.imposta(valore, in: &disco) }
                 }
             }
             .onChange(of: photo) { _, item in

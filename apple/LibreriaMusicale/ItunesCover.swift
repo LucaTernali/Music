@@ -1,7 +1,10 @@
 import SwiftUI
 
-// Copertina dal web: cerca gli album su iTunes / Apple Music (gratuito, senza chiave)
-// e restituisce l'immagine scelta già ridotta a JPEG, come quelle caricate dal dispositivo.
+// "Dal web": copertina da iTunes / Apple Music e dati dell'edizione da MusicBrainz
+// (etichetta, N. catalogo, anno, formato). Entrambi gratuiti e senza chiave.
+// Alla fine un riepilogo fa scegliere quali campi del disco compilare.
+
+// MARK: iTunes
 
 struct ItunesAlbum: Decodable, Identifiable, Hashable {
     let collectionId: Int
@@ -9,11 +12,40 @@ struct ItunesAlbum: Decodable, Identifiable, Hashable {
     let collectionName: String
     let artworkUrl100: String?
     let releaseDate: String?
+    let copyright: String?
+    let primaryGenreName: String?
 
     var id: Int { collectionId }
     var anno: Int? { releaseDate.flatMap { Int($0.prefix(4)) } }
     func artwork(_ lato: Int) -> URL? {
         artworkUrl100.flatMap { URL(string: $0.replacingOccurrences(of: "100x100bb", with: "\(lato)x\(lato)bb")) }
+    }
+}
+
+enum WebTesto {
+    static func norm(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+    /// Titolo senza "(2016 Remaster)", "(Deluxe Edition)", " - EP", " - Single"…
+    static func titoloPulito(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*(?i:remaster|deluxe|edition|version|anniversary|expanded|bonus|mix|live)[^\)\]]*[\)\]]"#,
+                               with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+-\s+(?i:EP|Single)$"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+    /// Etichetta ricavata dalla riga dei diritti ("℗ 1979 Pink Floyd Music Ltd"); vuota se è una frase.
+    static func etichetta(daDiritti c: String?) -> String {
+        guard var s = c else { return "" }
+        for p in [#"(?i)licen[cs]e (?:to|with)\s+([^,;]+)"#, #"(?i)owned by\s+([^,;]+)"#] {
+            if let r = s.range(of: p, options: .regularExpression) {
+                s = String(s[r]).replacingOccurrences(of: #"(?i)^(licen[cs]e (to|with)|owned by)\s+"#, with: "", options: .regularExpression)
+                break
+            }
+        }
+        s = s.replacingOccurrences(of: #"[℗©]|\((?i:p|c)\)|\b(19|20)\d{2}\b"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,.-"))
+        return s.count <= 40 && s.range(of: "(?i)copyright|recording|rights", options: .regularExpression) == nil ? s : ""
     }
 }
 
@@ -28,16 +60,11 @@ enum Itunes {
         return try JSONDecoder().decode(Risposta.self, from: data).results.filter { $0.artworkUrl100 != nil }
     }
 
-    private static func norm(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
     /// Prima gli album con titolo e artista uguali a quelli scritti; se in Italia manca l'album, cerca anche negli USA.
     static func cercaAlbum(artista: String, titolo: String) async throws -> [ItunesAlbum] {
-        let a = norm(artista), t = norm(titolo)
+        let a = WebTesto.norm(artista), t = WebTesto.norm(titolo)
         func punti(_ x: ItunesAlbum) -> Int {
-            (!a.isEmpty && norm(x.artistName).contains(a) ? 2 : 0) + (!t.isEmpty && norm(x.collectionName).contains(t) ? 3 : 0)
+            (!a.isEmpty && WebTesto.norm(x.artistName).contains(a) ? 2 : 0) + (!t.isEmpty && WebTesto.norm(x.collectionName).contains(t) ? 3 : 0)
         }
         let termine = "\(artista) \(titolo)".trimmingCharacters(in: .whitespaces)
         var ris = try await cerca(termine, paese: "it")
@@ -49,88 +76,363 @@ enum Itunes {
             .sorted { (punti($0.element), -$0.offset) > (punti($1.element), -$1.offset) }
             .map(\.element)
     }
+}
 
-    /// Scarica la copertina grande (1000×1000) e la riduce come quelle del dispositivo.
-    static func scaricaCopertina(_ album: ItunesAlbum) async throws -> Data {
-        guard let url = album.artwork(1000) else { throw URLError(.badURL) }
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard let jpg = jpegThumbnail(from: data) else { throw URLError(.cannotDecodeContentData) }
-        return jpg
+/// Scarica un'immagine e la riduce come quelle scelte dal dispositivo.
+func scaricaCopertina(_ url: URL?) async throws -> Data {
+    guard let url else { throw URLError(.badURL) }
+    let (data, risposta) = try await URLSession.shared.data(from: url)
+    if let h = risposta as? HTTPURLResponse, h.statusCode != 200 { throw URLError(.fileDoesNotExist) }
+    guard let jpg = jpegThumbnail(from: data) else { throw URLError(.cannotDecodeContentData) }
+    return jpg
+}
+
+// MARK: MusicBrainz
+
+struct MBEdizione: Decodable, Identifiable, Hashable {
+    struct Credito: Decodable, Hashable { let name: String }
+    struct Etichetta: Decodable, Hashable { let name: String? }
+    struct InfoEtichetta: Decodable, Hashable {
+        let catalogNumber: String?
+        let label: Etichetta?
+        enum CodingKeys: String, CodingKey { case catalogNumber = "catalog-number", label }
+    }
+    struct Supporto: Decodable, Hashable { let format: String? }
+    struct Gruppo: Decodable, Hashable {
+        let primaryType: String?
+        enum CodingKeys: String, CodingKey { case primaryType = "primary-type" }
+    }
+
+    let id: String
+    let title: String
+    let date: String?
+    let country: String?
+    let status: String?
+    let artistCredit: [Credito]?
+    let labelInfo: [InfoEtichetta]?
+    let media: [Supporto]?
+    let releaseGroup: Gruppo?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, date, country, status, media
+        case artistCredit = "artist-credit", labelInfo = "label-info", releaseGroup = "release-group"
+    }
+
+    var artista: String { (artistCredit ?? []).map(\.name).joined(separator: ", ") }
+    var anno: String { String((date ?? "").prefix(4)) }
+    var formati: String { (media ?? []).compactMap(\.format).joined(separator: " + ") }
+    var etichetta: String { unici((labelInfo ?? []).compactMap { $0.label?.name }) }
+    var catalogo: String { unici((labelInfo ?? []).compactMap(\.catalogNumber).filter { $0 != "[none]" }) }
+    var copertina: URL? { URL(string: "https://coverartarchive.org/release/\(id)/front-500") }
+    var miniatura: URL? { URL(string: "https://coverartarchive.org/release/\(id)/front-250") }
+
+    /// Formato della app ricavato dal supporto
+    var formato: String {
+        let f = formati
+        if f.contains("7\"") { return Formato.sette.rawValue }
+        if f.localizedCaseInsensitiveContains("vinyl") {
+            return releaseGroup?.primaryType == "Album" || !f.contains("12\"") ? Formato.lp.rawValue : Formato.dodici.rawValue
+        }
+        if f.contains("CD") { return Formato.cd.rawValue }
+        if f.localizedCaseInsensitiveContains("cassette") { return Formato.cassetta.rawValue }
+        return ""
+    }
+    var descrizione: String { [anno, country ?? "", formati, etichetta, catalogo].filter { !$0.isEmpty }.joined(separator: " · ") }
+
+    private func unici(_ v: [String]) -> String {
+        var visti = Set<String>()
+        return v.filter { visti.insert($0).inserted }.joined(separator: " / ")
     }
 }
 
-/// Foglio con la griglia delle copertine trovate: un tocco sceglie la copertina.
-struct ItunesCoverPicker: View {
-    let artista: String
-    let titolo: String
-    /// Copertina scelta (JPEG) e anno dell'album
-    let onPick: (Data, Int?) -> Void
+enum MusicBrainz {
+    private struct Risposta: Decodable { let releases: [MBEdizione]? }
+    private static var ultima = Date.distantPast
+
+    static func cercaEdizioni(artista: String, titolo: String) async throws -> [MBEdizione] {
+        // MusicBrainz accetta al massimo 1 richiesta al secondo
+        let attesa = 1.1 - Date().timeIntervalSince(ultima)
+        if attesa > 0 { try await Task.sleep(for: .seconds(attesa)) }
+        ultima = Date()
+        func q(_ s: String) -> String { s.replacingOccurrences(of: "\"", with: " ").replacingOccurrences(of: "\\", with: " ").trimmingCharacters(in: .whitespaces) }
+        let query = [titolo.isEmpty ? nil : "release:\"\(q(titolo))\"", artista.isEmpty ? nil : "artist:\"\(q(artista))\""]
+            .compactMap { $0 }.joined(separator: " AND ")
+        var c = URLComponents(string: "https://musicbrainz.org/ws/2/release")!
+        c.queryItems = [.init(name: "fmt", value: "json"), .init(name: "limit", value: "40"), .init(name: "query", value: query)]
+        var req = URLRequest(url: c.url!)
+        req.setValue("LibreriaMusicale/1.0 (uso personale)", forHTTPHeaderField: "User-Agent")
+        let (data, risposta) = try await URLSession.shared.data(for: req)
+        if let h = risposta as? HTTPURLResponse, h.statusCode != 200 { throw URLError(.badServerResponse) }
+        let ris = (try JSONDecoder().decode(Risposta.self, from: data).releases ?? []).filter { $0.status != "Withdrawn" }
+        // Prima le edizioni con artista e titolo uguali, poi in ordine di data
+        let a = WebTesto.norm(artista), t = WebTesto.norm(titolo)
+        func punti(_ x: MBEdizione) -> Int {
+            (!a.isEmpty && WebTesto.norm(x.artista).contains(a) ? 2 : 0) + (!t.isEmpty && WebTesto.norm(x.title) == t ? 3 : 0)
+        }
+        return ris.enumerated().sorted { p, s in
+            let (pp, ps) = (punti(p.element), punti(s.element))
+            if pp != ps { return pp > ps }
+            let (dp, ds) = (p.element.date ?? "9999", s.element.date ?? "9999")
+            return dp != ds ? dp < ds : p.offset < s.offset
+        }.map(\.element)
+    }
+}
+
+// MARK: Campi compilabili
+
+enum CampoWeb: String, CaseIterable, Identifiable {
+    case titolo = "Titolo", anno = "Anno", etichetta = "Etichetta", catalogo = "N. catalogo", formato = "Formato", genere = "Genere"
+    var id: String { rawValue }
+
+    func valore(in d: Disco) -> String {
+        switch self {
+        case .titolo: d.titolo
+        case .anno: d.anno.map(String.init) ?? ""
+        case .etichetta: d.etichetta ?? ""
+        case .catalogo: d.numeroCatalogo ?? ""
+        case .formato: d.formato
+        case .genere: d.genere ?? ""
+        }
+    }
+
+    func imposta(_ v: String, in d: inout Disco) {
+        switch self {
+        case .titolo: d.titolo = v
+        case .anno: d.anno = Int(v)
+        case .etichetta: d.etichetta = v
+        case .catalogo: d.numeroCatalogo = v
+        case .formato: d.formato = v
+        case .genere: d.genere = v
+        }
+    }
+}
+
+// MARK: Foglio "Dal web"
+
+struct WebAlbumPicker: View {
+    let disco: Disco
+    let nuovo: Bool
+    /// Copertina scelta (JPEG)
+    let onCover: (Data) -> Void
+    /// Campi da inserire nel disco
+    let onApply: ([CampoWeb: String]) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    @State private var risultati: [ItunesAlbum] = []
-    @State private var messaggio: String? = "Cerco su iTunes…"
+    @State private var album: [ItunesAlbum] = []
+    @State private var msgItunes: String? = "Cerco su iTunes…"
+    @State private var albumScelto: ItunesAlbum?
     @State private var scaricando: Int?
+
+    @State private var edizioni: [MBEdizione] = []
+    @State private var msgMB: String? = "Cerco le edizioni su MusicBrainz…"
+    @State private var edizione: MBEdizione?
+    @State private var ricercaMB: Task<Void, Never>?
+
+    @State private var spunte: [CampoWeb: Bool] = [:]
+    @State private var copertinaEdizione = true
+    @State private var applicando = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                if let messaggio {
-                    Text(messaggio).foregroundStyle(.secondary).padding()
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 14)], spacing: 16) {
-                    ForEach(risultati) { album in
-                        Button { Task { await scegli(album) } } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                AsyncImage(url: album.artwork(300)) { img in
-                                    img.resizable().scaledToFill()
-                                } placeholder: {
-                                    Rectangle().fill(.quaternary)
-                                }
-                                .aspectRatio(1, contentMode: .fit)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                .overlay { if scaricando == album.id { ProgressView() } }
-                                Text(album.collectionName).font(.caption.weight(.semibold)).lineLimit(2)
-                                Text([album.artistName, album.anno.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(scaricando != nil)
+                VStack(alignment: .leading, spacing: 18) {
+                    sezioneCopertine
+                    Divider()
+                    sezioneEdizioni
+                    if !valori.isEmpty {
+                        Divider()
+                        sezioneDati
                     }
                 }
                 .padding()
             }
-            .navigationTitle("Copertina dal web")
+            .navigationTitle("Dal web")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } }
             }
-            .task { await cerca() }
+            .task { await avvia() }
         }
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 520)
+        .frame(minWidth: 620, minHeight: 640)
         #endif
     }
 
-    private func cerca() async {
-        guard !artista.isEmpty || !titolo.isEmpty else {
-            messaggio = "Scrivi prima artista e titolo dell'album."; return
-        }
-        do {
-            risultati = try await Itunes.cercaAlbum(artista: artista, titolo: titolo)
-            messaggio = risultati.isEmpty ? "Nessuna copertina trovata. Prova a scrivere diversamente artista o titolo." : nil
-        } catch {
-            messaggio = "iTunes non risponde. Controlla la connessione e riprova."
+    // MARK: Sezioni
+
+    private var sezioneCopertine: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Copertina (iTunes / Apple Music)").font(.headline).foregroundStyle(Color.vinile)
+            if let msgItunes { Text(msgItunes).foregroundStyle(.secondary) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 12)], spacing: 14) {
+                ForEach(album) { a in
+                    Button { Task { await scegliAlbum(a) } } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            AsyncImage(url: a.artwork(300)) { img in
+                                img.resizable().scaledToFill()
+                            } placeholder: { Rectangle().fill(.quaternary) }
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay {
+                                if scaricando == a.id { ProgressView() }
+                                if albumScelto == a { RoundedRectangle(cornerRadius: 6).stroke(Color.vinile, lineWidth: 3) }
+                            }
+                            Text(a.collectionName).font(.caption.weight(.semibold)).lineLimit(2)
+                            Text([a.artistName, a.anno.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(scaricando != nil)
+                }
+            }
         }
     }
 
-    private func scegli(_ album: ItunesAlbum) async {
-        scaricando = album.id; defer { scaricando = nil }
-        do {
-            onPick(try await Itunes.scaricaCopertina(album), album.anno)
-            dismiss()
-        } catch {
-            messaggio = "Non sono riuscito a scaricare la copertina. Riprova."
+    private var sezioneEdizioni: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Edizione (MusicBrainz)").font(.headline).foregroundStyle(Color.vinile)
+            if let msgMB { Text(msgMB).foregroundStyle(.secondary) }
+            ForEach(edizioni) { e in
+                Button {
+                    edizione = edizione == e ? nil : e   // secondo tocco: deseleziona
+                    aggiornaSpunte()
+                } label: {
+                    HStack(spacing: 10) {
+                        AsyncImage(url: e.miniatura) { img in
+                            img.resizable().scaledToFill()
+                        } placeholder: { Rectangle().fill(.quaternary) }
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        VStack(alignment: .leading, spacing: 2) {
+                            (Text(e.title).bold() + Text("  " + e.artista).foregroundColor(.secondary)).lineLimit(1)
+                            Text(e.descrizione).font(.caption).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(edizione == e ? Color.vinile : .clear, lineWidth: 2))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
+    }
+
+    private var sezioneDati: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Dati da inserire nel disco").font(.headline).foregroundStyle(Color.vinile)
+            ForEach(CampoWeb.allCases.filter { valori[$0] != nil }) { campo in
+                let nuovoValore = valori[campo]!
+                let ora = campo.valore(in: disco)
+                let uguale = ora == nuovoValore
+                Toggle(isOn: Binding(get: { spunte[campo] ?? false }, set: { spunte[campo] = $0 })) {
+                    Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)")
+                        + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
+                }
+                .disabled(uguale)
+                #if os(macOS)
+                .toggleStyle(.checkbox)
+                #endif
+            }
+            if edizione != nil && albumScelto == nil {
+                Toggle("Copertina: quella di questa edizione (se disponibile)", isOn: $copertinaEdizione)
+                    #if os(macOS)
+                    .toggleStyle(.checkbox)
+                    #endif
+            }
+            Text(edizione != nil ? "Dati dell'edizione scelta su MusicBrainz" + (albumScelto?.primaryGenreName != nil ? " · genere da iTunes." : ".")
+                                 : "Dati di iTunes: l'etichetta è ricavata dai diritti, controllala.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button {
+                Task { await applica() }
+            } label: {
+                Text(applicando ? "Scarico la copertina…" : "Inserisci i dati selezionati")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.vinile)
+            .disabled(applicando)
+        }
+    }
+
+    // MARK: Dati
+
+    /// Valori proposti: prima l'edizione MusicBrainz, poi iTunes.
+    private var valori: [CampoWeb: String] {
+        guard albumScelto != nil || edizione != nil else { return [:] }
+        var v: [CampoWeb: String] = [:]
+        let e = edizione, a = albumScelto
+        v[.titolo] = e?.title ?? a.map { WebTesto.titoloPulito($0.collectionName) }
+        v[.anno] = e.map(\.anno).flatMap { $0.isEmpty ? nil : $0 } ?? a?.anno.map(String.init)
+        v[.etichetta] = e.map(\.etichetta) ?? WebTesto.etichetta(daDiritti: a?.copyright)
+        v[.catalogo] = e?.catalogo
+        v[.formato] = e?.formato
+        v[.genere] = a?.primaryGenreName
+        return v.filter { !$0.value.isEmpty }
+    }
+
+    /// Spuntati i campi vuoti (o che cambiano solo maiuscole/accenti); gli altri si spuntano per sovrascriverli.
+    private func aggiornaSpunte() {
+        var s: [CampoWeb: Bool] = [:]
+        for (campo, v) in valori {
+            let ora = campo.valore(in: disco)
+            s[campo] = ora != v && (ora.isEmpty || WebTesto.norm(ora) == WebTesto.norm(v) || (campo == .formato && nuovo))
+        }
+        spunte = s
+    }
+
+    private func avvia() async {
+        guard !disco.artista.isEmpty || !disco.titolo.isEmpty else {
+            msgItunes = "Scrivi prima artista e titolo dell'album."; msgMB = nil; return
+        }
+        cercaEdizioni(artista: disco.artista, titolo: disco.titolo)
+        do {
+            album = try await Itunes.cercaAlbum(artista: disco.artista, titolo: disco.titolo)
+            msgItunes = album.isEmpty ? "Nessuna copertina su iTunes: puoi usare quella di un'edizione MusicBrainz qui sotto." : "Scegli la copertina:"
+        } catch {
+            msgItunes = "iTunes non risponde. Controlla la connessione e riprova."
+        }
+    }
+
+    private func cercaEdizioni(artista: String, titolo: String) {
+        ricercaMB?.cancel()
+        edizioni = []; edizione = nil; aggiornaSpunte()
+        msgMB = "Cerco le edizioni su MusicBrainz…"
+        ricercaMB = Task {
+            do {
+                let r = try await MusicBrainz.cercaEdizioni(artista: artista, titolo: titolo)
+                guard !Task.isCancelled else { return }
+                edizioni = r
+                msgMB = r.isEmpty ? "Nessuna edizione trovata su MusicBrainz." : "Scegli la tua edizione (facoltativo):"
+            } catch {
+                guard !Task.isCancelled else { return }
+                msgMB = "MusicBrainz non risponde (è spesso occupato): riprova tra qualche secondo."
+            }
+        }
+    }
+
+    private func scegliAlbum(_ a: ItunesAlbum) async {
+        scaricando = a.id; defer { scaricando = nil }
+        do {
+            onCover(try await scaricaCopertina(a.artwork(1000)))
+            albumScelto = a
+            msgItunes = "✓ Copertina impostata. Puoi sceglierne un'altra."
+            // Cerca le edizioni dell'album scelto (titolo e artista come su iTunes)
+            cercaEdizioni(artista: a.artistName, titolo: WebTesto.titoloPulito(a.collectionName))
+        } catch {
+            msgItunes = "Non sono riuscito a scaricare la copertina. Riprova."
+        }
+    }
+
+    private func applica() async {
+        let scelti = valori.filter { spunte[$0.key] == true }
+        if let e = edizione, albumScelto == nil, copertinaEdizione {
+            applicando = true
+            if let jpg = try? await scaricaCopertina(e.copertina) { onCover(jpg) }
+            applicando = false
+        }
+        onApply(scelti)
+        dismiss()
     }
 }
