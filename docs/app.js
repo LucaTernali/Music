@@ -449,6 +449,7 @@ function openDisco(d) {
   if (!d) { fd.formato.value = 'Vinile LP'; fd.stato.value = 'Acquistato'; }
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
+  itunesBox(false);
   resetDelete('#del-disco', !d);
   $('#dlg-disco').showModal();
 }
@@ -463,6 +464,66 @@ $('#cover-file').addEventListener('change', async (e) => {
     $('#cover-remove').hidden = false;
   } catch { toast('Immagine non leggibile.'); }
 });
+// ---------- Copertina da iTunes / Apple Music ----------
+// Cerca gli album con artista + titolo e scarica la copertina scelta (1000×1000, poi ridotta a 800).
+let itunesRisultati = [];
+const itunesBox = (on) => { $('#itunes-box').hidden = !on; if (!on) $('#itunes-grid').innerHTML = ''; };
+async function cercaItunes(paese, termine) {
+  const url = `https://itunes.apple.com/search?entity=album&limit=30&country=${paese}&term=${encodeURIComponent(termine)}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).results ?? [];
+}
+$('#cover-search').addEventListener('click', async () => {
+  const artista = fd.artista.value.trim(), titolo = fd.titolo.value.trim();
+  if (!artista && !titolo) { itunesBox(true); $('#itunes-msg').textContent = 'Scrivi prima artista e titolo dell’album.'; return; }
+  itunesBox(true);
+  $('#itunes-msg').textContent = 'Cerco su iTunes…';
+  const btn = $('#cover-search'); btn.disabled = true;
+  try {
+    const termine = `${artista} ${titolo}`.trim();
+    const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const a = norm(artista), t = norm(titolo);
+    const punti = (x) => (a && norm(x.artistName).includes(a) ? 2 : 0) + (t && norm(x.collectionName).includes(t) ? 3 : 0);
+    let ris = (await cercaItunes('it', termine)).filter((x) => x.artworkUrl100);
+    // Se nel negozio italiano manca l'album giusto, cerca anche in quello USA
+    if (!ris.some((x) => punti(x) >= (t ? 3 : 2))) {
+      const visti = new Set(ris.map((x) => x.collectionId));
+      ris = ris.concat((await cercaItunes('us', termine)).filter((x) => x.artworkUrl100 && !visti.has(x.collectionId)));
+    }
+    // Prima gli album con titolo e artista uguali a quelli scritti
+    ris = ris.map((x, i) => [x, punti(x), i]).sort((p, q) => q[1] - p[1] || p[2] - q[2]).map((p) => p[0]);
+    itunesRisultati = ris;
+    $('#itunes-msg').textContent = ris.length ? 'Scegli la copertina:' : 'Nessuna copertina trovata. Prova a scrivere diversamente artista o titolo.';
+    $('#itunes-grid').innerHTML = ris.map((x, i) => `
+      <button type="button" class="itunes-item" data-i="${i}" title="${esc(x.artistName)} – ${esc(x.collectionName)}">
+        <img src="${esc(x.artworkUrl100.replace('100x100bb', '200x200bb'))}" alt="" loading="lazy">
+        <span class="it-alb">${esc(x.collectionName)}</span>
+        <span class="it-art">${esc(x.artistName)}${x.releaseDate ? ' · ' + esc(x.releaseDate.slice(0, 4)) : ''}</span>
+      </button>`).join('');
+  } catch {
+    $('#itunes-msg').textContent = 'iTunes non risponde. Controlla la connessione e riprova.';
+  } finally { btn.disabled = false; }
+});
+$('#itunes-grid').addEventListener('click', async (e) => {
+  const b = e.target.closest('.itunes-item');
+  if (!b) return;
+  const x = itunesRisultati[+b.dataset.i];
+  $('#itunes-msg').textContent = 'Scarico la copertina…';
+  try {
+    const r = await fetch(x.artworkUrl100.replace('100x100bb', '1000x1000bb'));
+    if (!r.ok) throw new Error(r.status);
+    newCoverBlob = await resizeImage(await r.blob(), 800);
+    removeCover = false;
+    setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
+    $('#cover-remove').hidden = false;
+    // Se l'anno è vuoto lo prende dall'album scelto
+    if (!fd.anno.value && x.releaseDate) fd.anno.value = x.releaseDate.slice(0, 4);
+    itunesBox(false);
+  } catch { $('#itunes-msg').textContent = 'Non sono riuscito a scaricare la copertina. Riprova.'; }
+});
+$('#itunes-close').addEventListener('click', () => itunesBox(false));
+
 $('#cover-remove').addEventListener('click', () => {
   newCoverBlob = null;
   removeCover = true;
