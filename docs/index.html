@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-22">
+<link rel="stylesheet" href="style.css?v=2026.12.15-23">
 </head>
 <body>
 
@@ -130,7 +130,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-22</p>
+  <p class="version">Versione 2026.12.15-23</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -153,6 +153,10 @@
     <section class="view-note" id="view-annot-box">
       <h3>Note</h3>
       <p id="view-annot"></p>
+    </section>
+    <section class="view-note view-tracce" id="view-tracce-box">
+      <h3>Tracce</h3>
+      <div id="view-tracce"></div>
     </section>
     <div class="actions">
       <span class="spacer"></span>
@@ -200,6 +204,8 @@
       <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Luogo acquisto <textarea name="note" rows="3" placeholder="Es. negozio, mercatino, Discogs, regalo…"></textarea></label>
       <label class="wide">Note <textarea name="annotazioni" rows="3"></textarea></label>
+      <label class="wide">Tracce <span class="muted campo-aiuto">una per riga: numero | titolo | durata — si compilano da “Dal web”</span>
+        <textarea name="tracce" rows="6" class="tracce-testo" placeholder="A1 | Speak to Me | 1:08&#10;A2 | Breathe | 2:43"></textarea></label>
     </div>
     <datalist id="artisti"></datalist>
     <datalist id="etichette"></datalist>
@@ -265,6 +271,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-22"></script>
+<script type="module" src="app.js?v=2026.12.15-23"></script>
 </body>
 </html>

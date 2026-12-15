@@ -437,6 +437,8 @@ function viewDisco(d) {
   $('#view-note').textContent = d.note ?? '';
   $('#view-annot-box').hidden = !d.annotazioni;
   $('#view-annot').textContent = d.annotazioni ?? '';
+  $('#view-tracce-box').hidden = !d.tracce?.length;
+  $('#view-tracce').innerHTML = d.tracce?.length ? tabellaTracce(d.tracce) : '';
   const dlg = $('#dlg-view');
   dlg.showModal();
   dlg.scrollTop = 0; // parte dall'alto (copertina), anche su telefono
@@ -468,6 +470,7 @@ function openDisco(d) {
   for (const el of fd.elements) if (el.name && d) el.value = d[el.name] ?? '';
   if (!d) { fd.formato.value = 'Vinile LP'; fd.stato.value = 'Acquistato'; }
   impostaDataAcquisto(d?.data_acquisto ?? '');
+  fd.tracce.value = tracceTesto(d?.tracce);
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
   webBox(false);
@@ -489,7 +492,7 @@ $('#cover-file').addEventListener('change', async (e) => {
 // ---------- Dal web: copertina (iTunes / Apple Music) e dati dell'edizione (MusicBrainz) ----------
 // 1) copertine da iTunes  2) edizioni da MusicBrainz (etichetta, N. catalogo, anno, formato)
 // 3) riepilogo: scegli quali campi del disco compilare.
-const web = { itunes: [], mb: [], album: null, edizione: null, mbTimer: 0, mbUltima: 0, spunte: {}, discogs: {}, asin: '' };
+const web = { itunes: [], mb: [], album: null, edizione: null, mbTimer: 0, mbUltima: 0, spunte: {}, discogs: {}, tracce: {}, asin: '' };
 const normTxt = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const webBox = (on) => { $('#itunes-box').hidden = !on; if (!on) { $('#itunes-grid').innerHTML = ''; $('#mb-list').innerHTML = ''; $('#web-dati').innerHTML = ''; } };
 const webMsg = (sel, t) => { $(sel).textContent = t; };
@@ -517,17 +520,21 @@ async function cercaMusicBrainz(artista, titolo) {
   const q = (s) => s.replace(/["\\]/g, ' ').trim();
   const parti = [titolo && `release:"${q(titolo)}"`, artista && `artist:"${q(artista)}"`].filter(Boolean).join(' AND ');
   const url = `https://musicbrainz.org/ws/2/release?fmt=json&limit=40&query=${encodeURIComponent(parti)}`;
+  return ((await mbFetch(url, '#mb-msg')).releases ?? []).filter((x) => x.status !== 'Withdrawn');
+}
+async function mbFetch(url, msg) {
   // MusicBrainz accetta al massimo 1 richiesta al secondo e, quando è carico, risponde 503:
   // in quel caso riprova da solo, aspettando un po' di più ogni volta.
   for (let tentativo = 0; ; tentativo++) {
-    const attesa = web.mbUltima + 1100 + tentativo * 1500 - Date.now();
-    if (attesa > 0) await new Promise((r) => setTimeout(r, attesa));
-    web.mbUltima = Date.now();
+    // Prenota il proprio turno: due richieste insieme non partono mai nello stesso secondo
+    const quando = Math.max(Date.now(), web.mbUltima + 1100 + tentativo * 1500);
+    web.mbUltima = quando;
+    if (quando > Date.now()) await new Promise((r) => setTimeout(r, quando - Date.now()));
     let r;
     try { r = await fetch(url, { signal: AbortSignal.timeout(15000) }); } catch (e) { if (tentativo >= 4) throw e; continue; }
-    if (r.ok) return ((await r.json()).releases ?? []).filter((x) => x.status !== 'Withdrawn');
+    if (r.ok) return r.json();
     if (tentativo >= 4 || (r.status !== 503 && r.status !== 429 && r.status < 500)) throw new Error(r.status);
-    webMsg('#mb-msg', `MusicBrainz è occupato, riprovo… (${tentativo + 2}/5)`);
+    if (msg) webMsg(msg, `MusicBrainz è occupato, riprovo… (${tentativo + 2}/5)`);
   }
 }
 const mbFormato = (r) => {
@@ -540,6 +547,74 @@ const mbFormato = (r) => {
   return '';
 };
 const mbEtichetta = (r) => [...new Set((r['label-info'] ?? []).map((l) => l.label?.name).filter(Boolean))].join(' / ');
+// ---------- Tracce: [{ n: 'A1', titolo: 'Speak to Me', durata: 68 }] (durata in secondi) ----------
+const durataTesto = (s) => (s == null || s === '' ? '' : s >= 3600
+  ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+function leggiDurata(t) {
+  const p = (t || '').trim().split(/[:.']/).map(Number);
+  if (!t?.trim() || p.some((x) => !Number.isFinite(x)) || p.length > 3) return null;
+  return p.reduce((a, x) => a * 60 + x, 0);
+}
+const durataTotale = (tr) => tr.reduce((a, t) => a + (t.durata || 0), 0);
+// Nel modulo le tracce si scrivono una per riga: "A1 | Speak to Me | 1:08"
+const tracceTesto = (tr) => (Array.isArray(tr) ? tr.map((t) => [t.n, t.titolo, durataTesto(t.durata)].join(' | ').replace(/( \| )+$/, '')).join('\n') : '');
+function leggiTracce(testo) {
+  const righe = (testo || '').split('\n').map((r) => r.trim()).filter(Boolean);
+  const tr = righe.map((r, i) => {
+    let p = r.split('|').map((x) => x.trim());
+    if (p.length === 1) p = [String(i + 1), p[0], ''];
+    else if (p.length === 2) p = leggiDurata(p[1]) != null && !/^\d+$/.test(p[1]) ? [String(i + 1), p[0], p[1]] : [p[0], p[1], ''];
+    const [n, titolo, ...resto] = p;
+    const t = { n: n || String(i + 1), titolo: titolo || '' };
+    const d = leggiDurata(resto.join(':'));
+    if (d) t.durata = d;
+    return t;
+  });
+  return tr.length ? tr : null;
+}
+// Tracce dell'edizione MusicBrainz (A1, B2… per i vinili; con più dischi "1.01", "2.01"…)
+async function tracceMB(ed) {
+  const j = await mbFetch(`https://musicbrainz.org/ws/2/release/${encodeURIComponent(ed.id)}?inc=recordings&fmt=json`);
+  const media = j.media ?? [];
+  return media.flatMap((m) => (m.tracks ?? []).map((t) => {
+    const num = t.number || String(t.position);
+    const n = media.length > 1 && /^\d+$/.test(num) ? `${m.position}.${num.padStart(2, '0')}` : num;
+    const x = { n, titolo: t.title || t.recording?.title || '' };
+    const ms = t.length ?? t.recording?.length;
+    if (ms) x.durata = Math.round(ms / 1000);
+    return x;
+  }));
+}
+// Tracce dell'album iTunes (versione digitale)
+async function tracceItunes(al) {
+  const paese = al.collectionViewUrl?.match(/apple\.com\/(\w\w)\//)?.[1] || 'it';
+  const r = await fetch(`https://itunes.apple.com/lookup?id=${al.collectionId}&entity=song&country=${paese}`);
+  if (!r.ok) throw new Error(r.status);
+  const brani = ((await r.json()).results ?? []).filter((x) => x.wrapperType === 'track')
+    .sort((a, b) => a.discNumber - b.discNumber || a.trackNumber - b.trackNumber);
+  const piuDischi = brani.some((x) => x.discCount > 1);
+  return brani.map((x) => {
+    const t = { n: piuDischi ? `${x.discNumber}.${String(x.trackNumber).padStart(2, '0')}` : String(x.trackNumber), titolo: x.trackName };
+    if (x.trackTimeMillis) t.durata = Math.round(x.trackTimeMillis / 1000);
+    return t;
+  });
+}
+// Carica le tracce per la scelta attuale: edizione MusicBrainz, altrimenti (o se non ne ha) album iTunes
+async function caricaTracce() {
+  const ed = web.edizione, al = web.album;
+  const chiave = ed ? `mb:${ed.id}` : al ? `it:${al.collectionId}` : null;
+  if (!chiave || web.tracce[chiave]) return;
+  web.tracce[chiave] = { stato: 'carico' };
+  let tr = [], fonte = '';
+  try { if (ed) { tr = await tracceMB(ed); fonte = 'MusicBrainz'; } } catch { /* provo iTunes */ }
+  if (!tr.length && al) { try { tr = await tracceItunes(al); fonte = 'iTunes'; } catch { /* niente */ } }
+  web.tracce[chiave] = tr.length ? { stato: 'ok', tracce: tr, fonte } : { stato: 'no' };
+  if ((web.edizione ? `mb:${web.edizione.id}` : web.album ? `it:${web.album.collectionId}` : null) === chiave) mostraDati(false);
+}
+const tabellaTracce = (tr) => `<table class="tracce"><thead><tr><th>N.</th><th>Titolo</th><th class="num">Durata</th></tr></thead><tbody>
+  ${tr.map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(t.titolo)}</td><td class="num">${esc(durataTesto(t.durata))}</td></tr>`).join('')}</tbody>
+  ${durataTotale(tr) ? `<tfoot><tr><td></td><td>Durata totale</td><td class="num">${esc(durataTesto(durataTotale(tr)))}</td></tr></tfoot>` : ''}</table>`;
 const mbCatalogo = (r) => [...new Set((r['label-info'] ?? []).map((l) => l['catalog-number']).filter((c) => c && c !== '[none]'))].join(' / ');
 
 async function mostraEdizioni(artista, titolo) {
@@ -647,6 +722,8 @@ function mostraDati(nuovaScelta = true) {
   if (nuovaScelta) web.spunte = {};
   if (!al && !ed) { $('#web-dati').innerHTML = ''; return; }
   if (ed) prezzoDiscogs(ed);
+  caricaTracce();
+  const tc = web.tracce[ed ? `mb:${ed.id}` : `it:${al.collectionId}`];
   const dc = ed ? web.discogs[ed.id] : null;
   // Prezzo della condizione scelta nel modulo (Near Mint se vuota)
   const cond = fd.condizioni.value || 'Near Mint';
@@ -660,16 +737,20 @@ function mostraDati(nuovaScelta = true) {
     formato: ed ? mbFormato(ed) : '',
     genere: al?.primaryGenreName || '',
     prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzi?.[condPrezzo] ?? dc.prezzo) : '',
+    tracce: tc?.stato === 'ok' ? tracceTesto(tc.tracce) : '',
   };
-  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs' };
+  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs', tracce: 'Tracce' };
   const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
     const ora = fd[k].value.trim();
     const uguale = ora === String(x);
     // Spuntato se il campo è vuoto o cambia solo maiuscole/accenti; altrimenti lo spunti tu per sovrascrivere
     const spunta = web.spunte[k] ?? (!ora || normTxt(ora) === normTxt(String(x)) || (k === 'formato' && nuovo));
-    const mostra = k === 'prezzo_discogs' ? `${x} € <span class="muted">(prezzo suggerito per ${esc(condPrezzo || 'Near Mint')}${fd.condizioni.value ? '' : ': indica le Condizioni del disco per un prezzo più preciso'})</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
+    const mostra = k === 'tracce'
+      ? `${tc.tracce.length} brani${durataTotale(tc.tracce) ? ` · ${durataTesto(durataTotale(tc.tracce))}` : ''} <span class="muted">(da ${tc.fonte})</span>
+         <details class="web-tracce"><summary>vedi</summary>${tabellaTracce(tc.tracce)}</details>`
+      : k === 'prezzo_discogs' ? `${x} € <span class="muted">(prezzo suggerito per ${esc(condPrezzo || 'Near Mint')}${fd.condizioni.value ? '' : ': indica le Condizioni del disco per un prezzo più preciso'})</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
     return `<label class="web-campo"><input type="checkbox" data-k="${k}" value="${esc(x)}" ${spunta && !uguale ? 'checked' : ''} ${uguale ? 'disabled' : ''}>
-      <span><b>${nomi[k]}:</b> ${mostra}${ora && !uguale ? ` <span class="muted">(ora: ${esc(ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
+      <span><b>${nomi[k]}:</b> ${mostra}${ora && !uguale ? ` <span class="muted">(ora: ${esc(k === 'tracce' ? `${ora.split('\n').length} brani` : ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
   });
   const copEd = ed && !web.copertinaScelta
     ? `<label class="web-campo"><input type="checkbox" id="web-cop-ed" checked><span><b>Copertina:</b> quella di questa edizione (se disponibile)</span></label>` : '';
@@ -677,6 +758,8 @@ function mostraDati(nuovaScelta = true) {
     <p class="web-tit">Dati da inserire nel disco</p>
     ${righe.join('')}${copEd}
     ${dc?.stato === 'carico' ? '<p class="muted web-nota">Cerco il prezzo su Discogs…</p>' : ''}
+    ${tc?.stato === 'carico' ? '<p class="muted web-nota">Cerco le tracce…</p>' : ''}
+    ${tc?.stato === 'no' ? '<p class="muted web-nota">Tracce non disponibili per questa scelta.</p>' : ''}
     ${dc?.stato === 'no' && !CHIEDI_CHIAVE.includes(dc.errore) ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.errore === 'impostazioni_venditore'
       ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">Apri le impostazioni venditore</a> <button type="button" class="link" id="discogs-riprova">Riprova</button>`
       : dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
@@ -841,6 +924,7 @@ function formValues(form) {
 fd.addEventListener('submit', async (e) => {
   e.preventDefault();
   const row = formValues(fd);
+  row.tracce = leggiTracce(fd.tracce.value); // dal testo "N | Titolo | Durata" alla lista
   const btn = fd.querySelector('[type=submit]');
   btn.disabled = true;
   try {

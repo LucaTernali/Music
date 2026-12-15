@@ -159,3 +159,7 @@ grant select, insert, update, delete on public.impostazioni to service_role;
 alter table public.dischi add column if not exists annotazioni text;
 comment on column public.dischi.note is 'Luogo di acquisto (nelle app: "Luogo acquisto")';
 comment on column public.dischi.annotazioni is 'Note libere sul disco (nelle app: "Note")';
+
+-- Lista tracce del disco: [{"n":"A1","titolo":"Speak to Me","durata":68}] (durata in secondi, facoltativa)
+alter table public.dischi add column if not exists tracce jsonb
+  check (tracce is null or jsonb_typeof(tracce) = 'array');

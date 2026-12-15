@@ -346,3 +346,17 @@ body.wide .list .nw{white-space:nowrap}
 .discogs-chiave .primary{margin:2px 0 6px}
 .discogs-chiave details{margin-top:4px}
 .discogs-chiave summary{cursor:pointer;font-size:13px}
+
+/* ---------- Tracce ---------- */
+table.tracce{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:4px}
+table.tracce th{text-align:left;font-weight:600;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+table.tracce td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.tracce td:first-child,table.tracce th:first-child{width:3.5em;color:var(--muted);white-space:nowrap}
+table.tracce .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:4.5em}
+table.tracce tfoot td{font-weight:600;border-bottom:0}
+.web-tracce{display:inline}
+.web-tracce summary{display:inline;cursor:pointer;color:var(--red-ink);text-decoration:underline}
+.web-tracce[open]{display:block}
+.web-tracce table.tracce{max-width:520px}
+.campo-aiuto{font-weight:400;font-size:13px}
+.tracce-testo{font-variant-numeric:tabular-nums}
