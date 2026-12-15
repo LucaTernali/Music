@@ -121,3 +121,17 @@ create policy "copertine: modifica propria" on storage.objects
 create policy "copertine: cancella propria" on storage.objects
   for delete to authenticated
   using (bucket_id = 'copertine' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- Impostazioni personali (es. chiave Discogs chiesta dall'app la prima volta). Leggibili solo dal proprietario.
+create table if not exists public.impostazioni (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  discogs_token text,
+  updated_at timestamptz not null default now()
+);
+alter table public.impostazioni enable row level security;
+grant select, insert, update, delete on public.impostazioni to authenticated;
+drop policy if exists "impostazioni proprie" on public.impostazioni;
+create policy "impostazioni proprie" on public.impostazioni
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));

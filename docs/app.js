@@ -554,6 +554,29 @@ async function prezzoDiscogs(ed) {
   if (web.edizione === ed) mostraDati(false);
 }
 
+// La prima volta (o se Discogs la rifiuta) l'app chiede la chiave personale Discogs
+// e la salva nella tabella "impostazioni", leggibile solo dal tuo account.
+const CHIEDI_CHIAVE = ['manca_chiave', 'chiave_non_valida'];
+const formChiaveDiscogs = (dc) => `
+  <div class="discogs-chiave">
+    <p><b>Prezzo Discogs:</b> ${dc.errore === 'manca_chiave' ? 'serve la tua chiave personale Discogs (te la chiedo solo questa volta).' : esc(dc.messaggio)}</p>
+    <ol>
+      <li>Su <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Discogs → Settings → Developers</a> premi <b>Generate new token</b> e copia la chiave.</li>
+      <li>In <a href="https://www.discogs.com/settings/seller" target="_blank" rel="noopener">Seller Settings</a> scegli la valuta <b>EUR</b> e salva (non devi mettere in vendita nulla).</li>
+    </ol>
+    <div class="con-pulsante"><input type="password" id="discogs-token" placeholder="Incolla qui la chiave Discogs" autocomplete="off" spellcheck="false"><button type="button" class="ghost" id="discogs-salva">Salva chiave</button></div>
+  </div>`;
+async function salvaChiaveDiscogs() {
+  const v = $('#discogs-token')?.value.trim();
+  if (!v) return;
+  const btn = $('#discogs-salva'); btn.disabled = true; btn.textContent = 'Salvo…';
+  const { error } = await sb.from('impostazioni').upsert({ user_id: user.id, discogs_token: v, updated_at: new Date().toISOString() });
+  if (error) { toast('Non sono riuscito a salvare la chiave.'); btn.disabled = false; btn.textContent = 'Salva chiave'; return; }
+  toast('Chiave Discogs salvata.');
+  for (const k of Object.keys(web.discogs)) if (web.discogs[k].stato === 'no') delete web.discogs[k];
+  mostraDati(false); // riprova subito con la chiave nuova
+}
+
 function mostraDati(nuovaScelta = true) {
   const al = web.album, ed = web.edizione;
   if (nuovaScelta) web.spunte = {};
@@ -586,7 +609,8 @@ function mostraDati(nuovaScelta = true) {
     <p class="web-tit">Dati da inserire nel disco</p>
     ${righe.join('')}${copEd}
     ${dc?.stato === 'carico' ? '<p class="muted web-nota">Cerco il prezzo su Discogs…</p>' : ''}
-    ${dc?.stato === 'no' ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
+    ${dc?.stato === 'no' && !CHIEDI_CHIAVE.includes(dc.errore) ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
+    ${dc?.stato === 'no' && CHIEDI_CHIAVE.includes(dc.errore) ? formChiaveDiscogs(dc) : ''}
     <p class="muted web-nota">${ed ? 'Dati dell’edizione scelta su MusicBrainz' : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
     <button type="button" class="primary" id="web-applica">Inserisci i dati selezionati</button>`;
 }
@@ -659,6 +683,7 @@ $('#mb-list').addEventListener('click', (e) => {
 });
 
 $('#web-dati').addEventListener('click', async (e) => {
+  if (e.target.id === 'discogs-salva') return salvaChiaveDiscogs();
   if (e.target.id !== 'web-applica') return;
   const btn = e.target;
   for (const c of $('#web-dati').querySelectorAll('input[data-k]:checked')) fd[c.dataset.k].value = c.value;
@@ -672,6 +697,8 @@ $('#web-dati').addEventListener('click', async (e) => {
 });
 $('#itunes-close').addEventListener('click', () => webBox(false));
 // Le spunte cambiate a mano restano anche quando arriva il prezzo Discogs
+// Invio nel campo della chiave: salva la chiave (non il disco)
+$('#web-dati').addEventListener('keydown', (e) => { if (e.target.id === 'discogs-token' && e.key === 'Enter') { e.preventDefault(); salvaChiaveDiscogs(); } });
 $('#web-dati').addEventListener('change', (e) => { if (e.target.dataset?.k) web.spunte[e.target.dataset.k] = e.target.checked; });
 
 // ---------- Apri su Amazon (il prezzo lo scrivi tu: Amazon non permette di leggerlo) ----------
