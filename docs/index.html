@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-21">
+<link rel="stylesheet" href="style.css?v=2026.12.15-22">
 </head>
 <body>
 
@@ -108,7 +108,7 @@
           <thead><tr>
             <th class="c-cover"><span class="sr">Copertina</span></th>
             <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>Stato</th><th>Nuovo/<wbr>Usato</th><th>Condizioni</th>
-            <th>Acquistato il</th><th class="num">Prezzo acquisto</th><th class="num">Prezzo<br><span class="intera">Riferimento</span><br>Amazon</th><th class="num">Prezzo<br><span class="intera">Stimato</span><br>Discogs</th><th class="c-note">Luogo<br>Acquisto</th><th>N. catalogo</th><th>Posizione</th>
+            <th>Acquistato il</th><th class="num">Prezzo acquisto</th><th class="num">Prezzo<br><span class="intera">Riferimento</span><br>Amazon</th><th class="num">Prezzo<br><span class="intera">Stimato</span><br>Discogs</th><th class="c-note">Luogo<br>Acquisto</th><th>N. catalogo</th><th>Posizione</th><th class="c-note">Note</th>
           </tr></thead>
           <tbody id="dischi-rows"></tbody>
         </table>
@@ -130,7 +130,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-21</p>
+  <p class="version">Versione 2026.12.15-22</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -149,6 +149,10 @@
     <section class="view-note" id="view-note-box">
       <h3>Luogo acquisto</h3>
       <p id="view-note"></p>
+    </section>
+    <section class="view-note" id="view-annot-box">
+      <h3>Note</h3>
+      <p id="view-annot"></p>
     </section>
     <div class="actions">
       <span class="spacer"></span>
@@ -195,6 +199,7 @@
       <label>Prezzo stimato Discogs (€) <input name="prezzo_discogs" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Luogo acquisto <textarea name="note" rows="3" placeholder="Es. negozio, mercatino, Discogs, regalo…"></textarea></label>
+      <label class="wide">Note <textarea name="annotazioni" rows="3"></textarea></label>
     </div>
     <datalist id="artisti"></datalist>
     <datalist id="etichette"></datalist>
@@ -260,6 +265,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-21"></script>
+<script type="module" src="app.js?v=2026.12.15-22"></script>
 </body>
 </html>

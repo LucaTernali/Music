@@ -136,7 +136,7 @@ const COLONNE_DISCHI = [
   ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
   ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'],
-  ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'], ['file_copertina', 'File copertina'],
+  ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'], ['annotazioni', 'Note'], ['file_copertina', 'File copertina'],
 ];
 const COLONNE_CONCERTI = [
   ['artista', 'Artista'], ['data', 'Data'], ['ora', 'Ora'], ['luogo', 'Luogo'], ['citta', 'Città'],
@@ -314,7 +314,7 @@ function renderDischi() {
     (!fg || d.genere === fg) &&
     (!ff || d.formato === ff) &&
     (!fs || (d.stato ?? 'Acquistato') === fs) &&
-    (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
+    (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
   const coll = new Intl.Collator('it', { sensitivity: 'base' });
   if (sort === 'artista') list.sort((a, b) => coll.compare(a.artista, b.artista) || (a.anno ?? 0) - (b.anno ?? 0));
   if (sort === 'recenti') list.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -356,7 +356,8 @@ function renderDischi() {
       <td class="c-note">${esc(d.note ?? '')}</td>
       <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
-    </tr>`).join('') || `<tr class="empty-row"><td colspan="17">${esc(vuoto)}</td></tr>`;
+      <td class="c-note">${esc(d.annotazioni ?? '')}</td>
+    </tr>`).join('') || `<tr class="empty-row"><td colspan="18">${esc(vuoto)}</td></tr>`;
   $('#dischi-list').hidden = vista !== 'elenco';
   $('#dischi-grid').hidden = vista !== 'griglia';
   // L'elenco usa tutta la larghezza della finestra (solo nella scheda Dischi)
@@ -434,6 +435,8 @@ function viewDisco(d) {
   $('#view-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
   $('#view-note-box').hidden = !d.note;
   $('#view-note').textContent = d.note ?? '';
+  $('#view-annot-box').hidden = !d.annotazioni;
+  $('#view-annot').textContent = d.annotazioni ?? '';
   const dlg = $('#dlg-view');
   dlg.showModal();
   dlg.scrollTop = 0; // parte dall'alto (copertina), anche su telefono

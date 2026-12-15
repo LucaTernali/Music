@@ -62,11 +62,12 @@ struct Disco: Codable, Identifiable, Hashable {
     var statoAcquisto: String?
     var stato = StatoDisco.acquistato.rawValue
     var copertinaPath: String?
-    var note: String?
+    var note: String?          // nel database "note": è il Luogo acquisto
+    var annotazioni: String?   // Note libere sul disco
     var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato
+        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato, annotazioni
         case numeroCatalogo = "numero_catalogo"
         case prezzoAmazon = "prezzo_amazon"
         case prezzoDiscogs = "prezzo_discogs"
@@ -97,6 +98,7 @@ struct Disco: Codable, Identifiable, Hashable {
         try c.encode(stato, forKey: .stato)
         try c.encode(copertinaPath, forKey: .copertinaPath)
         try c.encode(note.nilIfBlank, forKey: .note)
+        try c.encode(annotazioni.nilIfBlank, forKey: .annotazioni)
     }
 }
 

@@ -154,3 +154,8 @@ revoke all on public.discogs_collegamenti from anon, authenticated;
 -- La funzione discogs-collega usa la chiave di servizio: servono i permessi espliciti
 grant select, insert, update, delete on public.discogs_collegamenti to service_role;
 grant select, insert, update, delete on public.impostazioni to service_role;
+
+-- Note libere sul disco. La colonna "note" contiene il Luogo acquisto (così si chiama nelle app).
+alter table public.dischi add column if not exists annotazioni text;
+comment on column public.dischi.note is 'Luogo di acquisto (nelle app: "Luogo acquisto")';
+comment on column public.dischi.annotazioni is 'Note libere sul disco (nelle app: "Note")';

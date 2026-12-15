@@ -68,6 +68,16 @@ struct DiscoDetailView: View {
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
                 .padding(.top, 20)
             }
+            if let a = d.annotazioni, !a.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Note").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(a).textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.top, 12)
+            }
         }
     }
 

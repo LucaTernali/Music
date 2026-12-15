@@ -50,6 +50,7 @@ struct DiscoTabella: View {
         Colonna(titolo: "Luogo\nAcquisto", larghezza: 260, nota: true) { $0.note ?? "" },
         Colonna(titolo: "N. catalogo", larghezza: 120) { $0.numeroCatalogo ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
+        Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.annotazioni ?? "" },
     ]
     private let larghezzaCopertina: CGFloat = 52
     #if os(macOS)
@@ -165,6 +166,9 @@ struct DiscoElencoCompatto: View {
                         .font(.caption)
                         .italic()
                         .padding(.top, 2)
+                }
+                if let a = d.annotazioni, !a.isEmpty {
+                    Text(a).font(.caption).foregroundStyle(.secondary)
                 }
                 let dove = [d.posizione, d.numeroCatalogo].compactMap { $0 }.filter { !$0.isEmpty }
                 if !dove.isEmpty {

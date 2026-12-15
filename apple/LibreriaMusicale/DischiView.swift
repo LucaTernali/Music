@@ -39,7 +39,7 @@ struct DischiView: View {
             (artista == nil || d.artista == artista) &&
             (anno == nil || d.anno == anno) &&
             (genere == nil || d.genere == genere) &&
-            (q.isEmpty || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.numeroCatalogo, d.posizione]
+            (q.isEmpty || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numeroCatalogo, d.posizione]
                 .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) })
         }
         switch ordine {
@@ -316,6 +316,9 @@ struct DiscoEditView: View {
                 }
                 Section("Luogo acquisto") {
                     TextField("Es. negozio, mercatino, Discogs, regalo…", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)
+                }
+                Section("Note") {
+                    TextField("Note", text: $disco.annotazioni.orEmpty, axis: .vertical).lineLimit(3...8)
                 }
                 if let error { Text(error).foregroundStyle(Color.vinile) }
                 if disco.id != nil {
