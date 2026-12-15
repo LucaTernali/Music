@@ -230,20 +230,20 @@ body.wide .list .nw{white-space:nowrap}
   /* Colonne con larghezza fissa: non cambiano in base ai dischi mostrati */
   body.wide .list{table-layout:fixed}
   body.wide .list th:nth-child(1){width:56px}
-  body.wide .list th:nth-child(2){width:8.5%}  /* Artista */
-  body.wide .list th:nth-child(3){width:8.5%}  /* Album */
+  body.wide .list th:nth-child(2){width:8%}  /* Artista */
+  body.wide .list th:nth-child(3){width:8%}  /* Album */
   body.wide .list th:nth-child(4){width:4%}  /* Anno */
   body.wide .list th:nth-child(5){width:6%}  /* Genere */
   body.wide .list th:nth-child(6){width:5.5%}  /* Formato */
-  body.wide .list th:nth-child(7){width:6.5%}  /* Etichetta */
-  body.wide .list th:nth-child(8){width:6%}  /* Stato */
-  body.wide .list th:nth-child(9){width:6%}  /* Nuovo/Usato */
-  body.wide .list th:nth-child(10){width:6%}  /* Condizioni */
+  body.wide .list th:nth-child(7){width:6%}  /* Etichetta */
+  body.wide .list th:nth-child(8){width:5.5%}  /* Stato */
+  body.wide .list th:nth-child(9){width:5.5%}  /* Nuovo/Usato */
+  body.wide .list th:nth-child(10){width:5.5%}  /* Condizioni */
   body.wide .list th:nth-child(11){width:6%}  /* Acquistato il */
-  body.wide .list th:nth-child(12){width:6%}  /* Prezzo Amazon */
-  body.wide .list th:nth-child(13){width:6%}  /* Prezzo Discogs */
+  body.wide .list th:nth-child(12){width:8%}  /* Prezzo Amazon */
+  body.wide .list th:nth-child(13){width:8%}  /* Prezzo Discogs */
   body.wide .list th:nth-child(14){width:6%}  /* Prezzo acquisto */
-  body.wide .list th:nth-child(15){width:8%}  /* Note */
+  body.wide .list th:nth-child(15){width:7%}  /* Note */
   body.wide .list th:nth-child(16){width:6%}  /* Posizione */
   body.wide .list th:nth-child(17){width:5%}  /* N. catalogo */
   body.wide .list td{overflow:hidden}
@@ -269,3 +269,6 @@ body.wide .list .nw{white-space:nowrap}
 
 /* Titoli lunghi (prezzi) vanno a capo tra le sillabe, non a metà lettera */
 .list th,body.wide .list td{hyphens:auto;-webkit-hyphens:auto}
+
+/* Parole dei titoli che non vanno mai spezzate */
+.list th .intera{white-space:nowrap;hyphens:none;-webkit-hyphens:none;overflow-wrap:normal}
