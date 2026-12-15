@@ -256,3 +256,10 @@ body.wide .list .nw{white-space:nowrap}
 .list tbody tr.empty-row td{padding:40px 12px;text-align:center;color:var(--muted);white-space:normal}
 /* Titoli dei filtri e delle colonne in rosso (più scuro nel tema chiaro, più chiaro nello scuro) */
 .filters label,.list th{color:var(--red-ink)}
+
+/* ---------- Filtri: titoli più grandi, menu piccoli e neri come i dati ---------- */
+.filters label{font-size:15px;font-weight:600;gap:5px}
+.filters select,.filters select option{font-size:13.5px;font-weight:400;color:var(--ink)}
+.filters select{min-height:36px;padding:5px 10px}
+/* su telefono restano a 16px, altrimenti iPhone ingrandisce la pagina toccandoli */
+@media(max-width:600px){.filters select,.filters select option{font-size:16px}}
