@@ -32,6 +32,23 @@ function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+// Data scritta a mano: 12/5/2024, 12-05-24, 12.05.2024, 12052024, 120524 o 2024-05-12 → "2024-05-12"
+function leggiData(testo) {
+  const t = testo.trim();
+  if (!t) return '';
+  let g, m, a;
+  let x = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (x) [, a, m, g] = x;
+  else if ((x = t.match(/^(\d{1,2})[-/. ]+(\d{1,2})[-/. ]+(\d{2}|\d{4})$/))) [, g, m, a] = x;
+  else if ((x = t.match(/^(\d{2})(\d{2})(\d{2}|\d{4})$/))) [, g, m, a] = x;
+  else return null;
+  a = +a; m = +m; g = +g;
+  if (a < 100) a += a <= new Date().getFullYear() % 100 ? 2000 : 1900;
+  const d = new Date(a, m - 1, g);
+  if (d.getFullYear() !== a || d.getMonth() !== m - 1 || d.getDate() !== g) return null; // es. 31/02
+  return `${a}-${String(m).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
+}
+const scriviData = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 function parseDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -447,6 +464,7 @@ function openDisco(d) {
   $('#dlg-disco-title').textContent = d ? 'Modifica disco' : 'Nuovo disco';
   for (const el of fd.elements) if (el.name && d) el.value = d[el.name] ?? '';
   if (!d) { fd.formato.value = 'Vinile LP'; fd.stato.value = 'Acquistato'; }
+  impostaDataAcquisto(d?.data_acquisto ?? '');
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
   webBox(false);
@@ -785,6 +803,27 @@ async function resizeImage(file, max) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej()), 'image/jpeg', 0.85));
 }
+
+// Data acquisto: si scrive a mano (gg/mm/aaaa) oppure con "Oggi" o il calendario;
+// nel campo nascosto "data_acquisto" resta la data nel formato del database (aaaa-mm-gg).
+function impostaDataAcquisto(iso) {
+  fd.data_acquisto.value = iso || '';
+  $('#data-acq').value = scriviData(iso);
+  $('#data-acq').setCustomValidity('');
+}
+$('#data-acq').addEventListener('input', (e) => {
+  const iso = leggiData(e.target.value);
+  fd.data_acquisto.value = iso ?? '';
+  e.target.setCustomValidity(iso === null ? 'Data non valida: scrivila come gg/mm/aaaa (es. 12/05/2024).' : '');
+});
+$('#data-acq').addEventListener('blur', (e) => { const iso = leggiData(e.target.value); if (iso) e.target.value = scriviData(iso); });
+$('#data-oggi').addEventListener('click', () => impostaDataAcquisto(todayISO()));
+$('#data-cal').addEventListener('click', () => {
+  const cal = $('#data-cal-in');
+  cal.value = fd.data_acquisto.value || todayISO();
+  try { cal.showPicker(); } catch { cal.style.pointerEvents = 'auto'; cal.focus(); cal.click(); }
+});
+$('#data-cal-in').addEventListener('change', (e) => { if (e.target.value) impostaDataAcquisto(e.target.value); });
 
 function formValues(form) {
   const out = {};
