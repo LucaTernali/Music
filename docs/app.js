@@ -549,14 +549,15 @@ async function mostraEdizioni(artista, titolo) {
 }
 
 // Riepilogo dei campi: spuntati quelli vuoti, gli altri si spuntano per sovrascriverli
-// Prezzo stimato Discogs dell'edizione: media dei prezzi suggeriti, senza centesimi (funzione su Supabase)
+// Prezzo stimato Discogs dell'edizione: prezzo suggerito da Discogs per la condizione del disco
+// (Near Mint se non è indicata), senza centesimi (funzione su Supabase)
 async function prezzoDiscogs(ed) {
   if (web.discogs[ed.id]) return;
   web.discogs[ed.id] = { stato: 'carico' };
   try {
     const { data, error } = await sb.functions.invoke('discogs-prezzo', {
       body: { mbid: ed.id, artista: ed['artist-credit']?.[0]?.name || fd.artista.value.trim(), titolo: ed.title,
-              catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed) },
+              catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed), condizione: fd.condizioni.value || 'Near Mint' },
     });
     if (error) throw error;
     web.discogs[ed.id] = data?.prezzo != null ? { stato: 'ok', ...data } : { stato: 'no', ...data };
@@ -626,6 +627,9 @@ function mostraDati(nuovaScelta = true) {
   if (!al && !ed) { $('#web-dati').innerHTML = ''; return; }
   if (ed) prezzoDiscogs(ed);
   const dc = ed ? web.discogs[ed.id] : null;
+  // Prezzo della condizione scelta nel modulo (Near Mint se vuota)
+  const cond = fd.condizioni.value || 'Near Mint';
+  const condPrezzo = dc?.prezzi?.[cond] != null ? cond : dc?.condizione;
   const nuovo = !editingDisco;
   const v = {
     titolo: ed?.title || titoloPulito(al?.collectionName),
@@ -634,7 +638,7 @@ function mostraDati(nuovaScelta = true) {
     numero_catalogo: ed ? mbCatalogo(ed) : '',
     formato: ed ? mbFormato(ed) : '',
     genere: al?.primaryGenreName || '',
-    prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzo) : '',
+    prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzi?.[condPrezzo] ?? dc.prezzo) : '',
   };
   const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs' };
   const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
@@ -642,7 +646,7 @@ function mostraDati(nuovaScelta = true) {
     const uguale = ora === String(x);
     // Spuntato se il campo è vuoto o cambia solo maiuscole/accenti; altrimenti lo spunti tu per sovrascrivere
     const spunta = web.spunte[k] ?? (!ora || normTxt(ora) === normTxt(String(x)) || (k === 'formato' && nuovo));
-    const mostra = k === 'prezzo_discogs' ? `${x} € <span class="muted">(media di ${dc.condizioni} condizioni)</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
+    const mostra = k === 'prezzo_discogs' ? `${x} € <span class="muted">(prezzo suggerito per ${esc(condPrezzo || 'Near Mint')}${fd.condizioni.value ? '' : ': indica le Condizioni del disco per un prezzo più preciso'})</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
     return `<label class="web-campo"><input type="checkbox" data-k="${k}" value="${esc(x)}" ${spunta && !uguale ? 'checked' : ''} ${uguale ? 'disabled' : ''}>
       <span><b>${nomi[k]}:</b> ${mostra}${ora && !uguale ? ` <span class="muted">(ora: ${esc(ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
   });
@@ -700,6 +704,9 @@ async function usaCopertina(url) {
   setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
   $('#cover-remove').hidden = false;
 }
+
+// Cambiando le Condizioni del disco cambia anche il prezzo Discogs proposto
+fd.condizioni.addEventListener('change', () => { if (!$('#itunes-box').hidden && web.edizione) mostraDati(false); });
 
 $('#mb-list').addEventListener('click', (e) => {
   if (e.target.id === 'mb-riprova') mostraEdizioni(fd.artista.value.trim(), fd.titolo.value.trim());

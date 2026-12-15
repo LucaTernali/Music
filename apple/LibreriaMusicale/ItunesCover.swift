@@ -196,26 +196,35 @@ enum MusicBrainz {
 
 struct DiscogsEsito: Decodable {
     let prezzo: Int?
-    let condizioni: Int?
     let url: String?
     let messaggio: String?
     var errore: String? = nil
+    /// Condizione a cui si riferisce "prezzo" e prezzi suggeriti per ogni condizione (Mint, Near Mint, VG+…)
+    var condizione: String? = nil
+    var prezzi: [String: Int]? = nil
+    /// Prezzo per la condizione indicata (Near Mint se vuota), o quello restituito
+    func prezzo(per c: String?) -> (prezzo: Int, condizione: String)? {
+        let c = (c?.isEmpty ?? true) ? "Near Mint" : c!
+        if let p = prezzi?[c] { return (p, c) }
+        return prezzo.map { ($0, condizione ?? "Near Mint") }
+    }
     /// Manca la chiave Discogs o Discogs la rifiuta: l'app la chiede
     var chiediChiave: Bool { errore == "manca_chiave" || errore == "chiave_non_valida" }
 }
 
 enum Discogs {
     private struct Richiesta: Encodable {
-        let mbid, artista, titolo, catno, barcode, formato: String
+        let mbid, artista, titolo, catno, barcode, formato, condizione: String
     }
-    /// Media dei prezzi suggeriti da Discogs per l'edizione, senza centesimi.
-    static func prezzo(_ e: MBEdizione) async -> DiscogsEsito {
+    /// Prezzi suggeriti da Discogs per l'edizione (uno per condizione), senza centesimi.
+    static func prezzo(_ e: MBEdizione, condizione: String?) async -> DiscogsEsito {
         let r = Richiesta(mbid: e.id, artista: e.artistCredit?.first?.name ?? "", titolo: e.title,
-                          catno: e.catalogo, barcode: e.barcode ?? "", formato: e.formato)
+                          catno: e.catalogo, barcode: e.barcode ?? "", formato: e.formato,
+                          condizione: (condizione?.isEmpty ?? true) ? "Near Mint" : condizione!)
         do {
             return try await supabase.functions.invoke("discogs-prezzo", options: FunctionInvokeOptions(body: r))
         } catch {
-            return DiscogsEsito(prezzo: nil, condizioni: nil, url: nil, messaggio: "Discogs non risponde: riprova più tardi.")
+            return DiscogsEsito(prezzo: nil, url: nil, messaggio: "Discogs non risponde: riprova più tardi.")
         }
     }
 
@@ -392,7 +401,7 @@ struct WebAlbumPicker: View {
                 let uguale = ora == nuovoValore
                 Toggle(isOn: Binding(get: { spunte[campo] ?? false }, set: { spunte[campo] = $0 })) {
                     Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)\(campo == .prezzoDiscogs ? " €" : "")")
-                        + Text(campo == .prezzoDiscogs ? "  (media di \(esitoDiscogs?.condizioni ?? 0) condizioni)" : "").foregroundColor(.secondary)
+                        + Text(campo == .prezzoDiscogs ? "  (prezzo suggerito per \(prezzoDiscogsScelto?.condizione ?? "Near Mint"))" : "").foregroundColor(.secondary)
                         + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
                 }
                 .disabled(uguale)
@@ -443,11 +452,13 @@ struct WebAlbumPicker: View {
         v[.catalogo] = e?.catalogo
         v[.formato] = e?.formato
         v[.genere] = a?.primaryGenreName
-        v[.prezzoDiscogs] = esitoDiscogs?.prezzo.map(String.init)
+        v[.prezzoDiscogs] = prezzoDiscogsScelto.map { String($0.prezzo) }
         return v.filter { !$0.value.isEmpty }
     }
 
     private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
+    /// Prezzo Discogs per le Condizioni del disco (Near Mint se non indicate)
+    private var prezzoDiscogsScelto: (prezzo: Int, condizione: String)? { esitoDiscogs?.prezzo(per: disco.condizioni) }
 
     /// La prima volta (o se Discogs la rifiuta) chiede la chiave personale Discogs.
     /// La prima volta (o se Discogs rifiuta l'accesso) propone "Collega il tuo account Discogs".
@@ -513,7 +524,7 @@ struct WebAlbumPicker: View {
     private func avvisoDiscogs(_ testo: String) {
         guard let e = edizione else { return }
         // "chiave_non_valida" mostra il messaggio e lascia il pulsante per riprovare
-        discogs[e.id] = DiscogsEsito(prezzo: nil, condizioni: nil, url: nil, messaggio: testo, errore: "chiave_non_valida")
+        discogs[e.id] = DiscogsEsito(prezzo: nil, url: nil, messaggio: testo, errore: "chiave_non_valida")
     }
 
     private func salvaChiave() async {
@@ -526,7 +537,7 @@ struct WebAlbumPicker: View {
             discogs = discogs.filter { $0.value.prezzo != nil }   // riprova subito con la chiave nuova
             if let e = edizione { await caricaDiscogs(e) }
         } catch {
-            discogs[edizione?.id ?? ""] = DiscogsEsito(prezzo: nil, condizioni: nil, url: nil,
+            discogs[edizione?.id ?? ""] = DiscogsEsito(prezzo: nil, url: nil,
                                                       messaggio: "Non sono riuscito a salvare la chiave.", errore: "chiave_non_valida")
         }
     }
@@ -534,7 +545,7 @@ struct WebAlbumPicker: View {
     private func caricaDiscogs(_ e: MBEdizione) async {
         guard discogs[e.id] == nil, !discogsInCorso.contains(e.id) else { return }
         discogsInCorso.insert(e.id)
-        let esito = await Discogs.prezzo(e)
+        let esito = await Discogs.prezzo(e, condizione: disco.condizioni)
         discogs[e.id] = esito
         discogsInCorso.remove(e.id)
         // Spunta il prezzo solo se il campo è vuoto (le altre spunte restano come le hai lasciate)

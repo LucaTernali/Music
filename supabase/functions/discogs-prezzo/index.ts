@@ -1,6 +1,6 @@
 // Prezzo stimato Discogs per un'edizione.
 // Trova l'edizione su Discogs (collegamento in MusicBrainz, poi codice a barre, poi N. catalogo)
-// e restituisce la media dei prezzi suggeriti da Discogs per le varie condizioni, senza centesimi.
+// e restituisce i prezzi suggeriti da Discogs per ogni condizione, senza centesimi.
 //
 // Accesso a Discogs: l'account collegato con "Collega Discogs" (OAuth, tabella "impostazioni"),
 // oppure una chiave personale incollata nell'app, oppure il segreto DISCOGS_TOKEN su Supabase.
@@ -22,6 +22,7 @@ type Richiesta = {
   catno?: string;
   barcode?: string;
   formato?: string; // formato della app: Vinile LP, CD, Cassetta…
+  condizione?: string; // condizioni del disco nell'app: Mint, Near Mint, VG+…
 };
 
 const risposta = (dati: unknown, status = 200) =>
@@ -125,18 +126,26 @@ Deno.serve(async (req) => {
     const url = `https://www.discogs.com/release/${id}`;
     const diagnosi: string[] = [`release ${id} (accesso ${token.startsWith('OAuth') ? 'OAuth' : 'chiave'})`];
     const sugg = await discogs(`/marketplace/price_suggestions/${id}`, token, diagnosi).finally(() => console.log('diagnosi', JSON.stringify(diagnosi)));
-    const valori = Object.values(sugg ?? {})
-      .map((x: any) => Number(x?.value))
-      .filter((v) => Number.isFinite(v) && v > 0);
-    if (!valori.length) {
+    // Discogs dà un prezzo suggerito per ogni condizione (da Mint a Poor):
+    // li restituisco tutti con i nomi usati dall'app, senza centesimi; l'app sceglie quello
+    // della condizione del disco (Near Mint se non è indicata).
+    const NOMI: [RegExp, string][] = [[/^Mint/, 'Mint'], [/^Near Mint/, 'Near Mint'], [/\(VG\+\)/, 'VG+'],
+      [/\(VG\)/, 'VG'], [/^Good \(G\)/, 'Good'], [/^Fair/, 'Fair'], [/^Poor/, 'Poor']];
+    const prezzi: Record<string, number> = {};
+    let valuta = 'EUR';
+    for (const [chiave, x] of Object.entries(sugg ?? {}) as [string, any][]) {
+      const v = Number(x?.value);
+      const nome = NOMI.find(([re]) => re.test(chiave))?.[1];
+      if (nome && Number.isFinite(v) && v > 0) { prezzi[nome] = Math.trunc(v); valuta = x?.currency ?? valuta; }
+    }
+    const condizione = q.condizione && prezzi[q.condizione] != null ? q.condizione : 'Near Mint';
+    if (prezzi[condizione] == null) {
       return risposta({
         errore: 'senza_prezzi', discogs_id: id, url,
         messaggio: 'Discogs non ha prezzi suggeriti per questa edizione.',
       });
     }
-    const valuta = (Object.values(sugg)[0] as any)?.currency ?? 'EUR';
-    const media = valori.reduce((a, b) => a + b, 0) / valori.length;
-    return risposta({ discogs_id: id, url, prezzo: Math.trunc(media), valuta, condizioni: valori.length });
+    return risposta({ discogs_id: id, url, prezzo: prezzi[condizione], condizione, prezzi, valuta });
   } catch (e) {
     const m = String((e as Error).message ?? e);
     if (m === 'impostazioni_venditore') return risposta({
