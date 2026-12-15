@@ -150,3 +150,7 @@ create table if not exists public.discogs_collegamenti (
 );
 alter table public.discogs_collegamenti enable row level security;
 revoke all on public.discogs_collegamenti from anon, authenticated;
+
+-- La funzione discogs-collega usa la chiave di servizio: servono i permessi espliciti
+grant select, insert, update, delete on public.discogs_collegamenti to service_role;
+grant select, insert, update, delete on public.impostazioni to service_role;
