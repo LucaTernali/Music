@@ -78,6 +78,16 @@ struct DiscoDetailView: View {
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
                 .padding(.top, 12)
             }
+            if let tr = d.tracce, !tr.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Tracce").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    TabellaTracce(tracce: tr)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.top, 12)
+            }
         }
     }
 

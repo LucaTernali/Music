@@ -249,8 +249,13 @@ struct DiscoEditView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var confirmDelete = false
+    /// Tracce come testo, una per riga ("A1 | Speak to Me | 1:08"): diventano lista al salvataggio
+    @State private var testoTracce: String
 
-    init(disco: Disco) { _disco = State(initialValue: disco) }
+    init(disco: Disco) {
+        _disco = State(initialValue: disco)
+        _testoTracce = State(initialValue: TracceTesto.testo(disco.tracce))
+    }
 
     private var coverImage: Image? {
         #if os(macOS)
@@ -320,6 +325,16 @@ struct DiscoEditView: View {
                 Section("Note") {
                     TextField("Note", text: $disco.annotazioni.orEmpty, axis: .vertical).lineLimit(3...8)
                 }
+                Section {
+                    TextField("A1 | Speak to Me | 1:08", text: $testoTracce, axis: .vertical)
+                        .lineLimit(4...20)
+                        .font(.body.monospacedDigit())
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Tracce")
+                } footer: {
+                    Text("Una per riga: numero | titolo | durata. Si compilano da “Dal web”.")
+                }
                 if let error { Text(error).foregroundStyle(Color.vinile) }
                 if disco.id != nil {
                     Button("Elimina disco", role: .destructive) { confirmDelete = true }
@@ -344,6 +359,7 @@ struct DiscoEditView: View {
                     removeCover = false
                 } onApply: { campi, codiceAmazon in
                     for (campo, valore) in campi { campo.imposta(valore, in: &disco) }
+                    if let t = campi[.tracce] { testoTracce = t }
                     if let codiceAmazon { asin = codiceAmazon }
                 }
             }
@@ -372,6 +388,7 @@ struct DiscoEditView: View {
 
     private func save() async {
         busy = true; defer { busy = false }
+        disco.tracce = TracceTesto.leggi(testoTracce)
         do {
             try await store.save(disco, newCover: newCover, removeCover: removeCover)
             dismiss()

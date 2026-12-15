@@ -16,8 +16,13 @@ struct ItunesAlbum: Decodable, Identifiable, Hashable {
     let releaseDate: String?
     let copyright: String?
     let primaryGenreName: String?
+    let collectionViewUrl: String?
 
     var id: Int { collectionId }
+    /// Paese del negozio da cui viene l'album ("it", "us"…)
+    var paese: String {
+        collectionViewUrl.flatMap { u in u.range(of: #"apple\.com/[a-z]{2}/"#, options: .regularExpression).map { String(u[$0].dropFirst(10).prefix(2)) } } ?? "it"
+    }
     var anno: Int? { releaseDate.flatMap { Int($0.prefix(4)) } }
     func artwork(_ lato: Int) -> URL? {
         artworkUrl100.flatMap { URL(string: $0.replacingOccurrences(of: "100x100bb", with: "\(lato)x\(lato)bb")) }
@@ -60,6 +65,32 @@ enum Itunes {
                         .init(name: "country", value: paese), .init(name: "term", value: termine)]
         let (data, _) = try await URLSession.shared.data(from: c.url!)
         return try JSONDecoder().decode(Risposta.self, from: data).results.filter { $0.artworkUrl100 != nil }
+    }
+
+    /// Tracce dell'album (versione digitale): con più dischi il numero è "1.05", "2.01"…
+    static func tracce(_ a: ItunesAlbum) async throws -> [Traccia] {
+        struct Brano: Decodable {
+            let wrapperType: String
+            let trackName: String?
+            let trackNumber: Int?
+            let discNumber: Int?
+            let discCount: Int?
+            let trackTimeMillis: Int?
+        }
+        struct Risposta: Decodable { let results: [Brano] }
+        var c = URLComponents(string: "https://itunes.apple.com/lookup")!
+        c.queryItems = [.init(name: "id", value: String(a.collectionId)), .init(name: "entity", value: "song"),
+                        .init(name: "country", value: a.paese)]
+        let (data, _) = try await URLSession.shared.data(from: c.url!)
+        let brani = try JSONDecoder().decode(Risposta.self, from: data).results
+            .filter { $0.wrapperType == "track" }
+            .sorted { ($0.discNumber ?? 1, $0.trackNumber ?? 0) < ($1.discNumber ?? 1, $1.trackNumber ?? 0) }
+        let piuDischi = brani.contains { ($0.discCount ?? 1) > 1 }
+        return brani.map { b -> Traccia in
+            let num = b.trackNumber ?? 0
+            let n = piuDischi ? "\(b.discNumber ?? 1)." + String(format: "%02d", num) : String(num)
+            return Traccia(n: n, titolo: b.trackName ?? "", durata: b.trackTimeMillis.map { Int(($0 + 500) / 1000) })
+        }
     }
 
     /// Prima gli album con titolo e artista uguali a quelli scritti; se in Italia manca l'album, cerca anche negli USA.
@@ -159,15 +190,48 @@ enum MusicBrainz {
             .compactMap { $0 }.joined(separator: " AND ")
         var c = URLComponents(string: "https://musicbrainz.org/ws/2/release")!
         c.queryItems = [.init(name: "fmt", value: "json"), .init(name: "limit", value: "40"), .init(name: "query", value: query)]
-        var req = URLRequest(url: c.url!, timeoutInterval: 15)
+        let data = try await scarica(c.url!)
+        let ris = (try JSONDecoder().decode(Risposta.self, from: data).releases ?? []).filter { $0.status != "Withdrawn" }
+        return ordina(ris, artista: artista, titolo: titolo)
+    }
+
+    /// Tracce dell'edizione: "A1", "B2"… per i vinili; con più dischi numerati "1.05", "2.01"…
+    static func tracce(_ e: MBEdizione) async throws -> [Traccia] {
+        struct Registrazione: Decodable { let title: String?; let length: Int? }
+        struct Brano: Decodable {
+            let number: String?
+            let position: Int?
+            let title: String?
+            let length: Int?
+            let recording: Registrazione?
+        }
+        struct Supporto: Decodable { let position: Int?; let tracks: [Brano]? }
+        struct Edizione: Decodable { let media: [Supporto]? }
+        var c = URLComponents(string: "https://musicbrainz.org/ws/2/release/\(e.id)")!
+        c.queryItems = [.init(name: "inc", value: "recordings"), .init(name: "fmt", value: "json")]
+        let media = try JSONDecoder().decode(Edizione.self, from: try await scarica(c.url!)).media ?? []
+        return media.flatMap { m -> [Traccia] in
+            (m.tracks ?? []).map { t -> Traccia in
+                let num = t.number ?? String(t.position ?? 0)
+                let n = media.count > 1 && num.allSatisfy(\.isNumber) ? "\(m.position ?? 1)." + (num.count < 2 ? "0" + num : num) : num
+                let ms = t.length ?? t.recording?.length
+                return Traccia(n: n, titolo: t.title ?? t.recording?.title ?? "", durata: ms.map { ($0 + 500) / 1000 })
+            }
+        }
+    }
+
+    private static func scarica(_ url: URL) async throws -> Data {
+        var req = URLRequest(url: url, timeoutInterval: 15)
         req.setValue("LibreriaMusicale/1.0 (uso personale)", forHTTPHeaderField: "User-Agent")
         // MusicBrainz accetta al massimo 1 richiesta al secondo e, quando è carico, risponde 503:
         // in quel caso riprova da solo (fino a 5 volte), aspettando un po' di più ogni volta.
         var data = Data()
         for tentativo in 0..<5 {
-            let attesa = 1.1 + Double(tentativo) * 1.5 - Date().timeIntervalSince(ultima)
+            // Prenota il turno: due richieste insieme non partono mai nello stesso secondo
+            let quando = max(Date(), ultima.addingTimeInterval(1.1 + Double(tentativo) * 1.5))
+            ultima = quando
+            let attesa = quando.timeIntervalSinceNow
             if attesa > 0 { try await Task.sleep(for: .seconds(attesa)) }
-            ultima = Date()
             do {
                 let (d, risposta) = try await URLSession.shared.data(for: req)
                 let codice = (risposta as? HTTPURLResponse)?.statusCode ?? 200
@@ -177,7 +241,10 @@ enum MusicBrainz {
                 if tentativo == 4 { throw e }
             }
         }
-        let ris = (try JSONDecoder().decode(Risposta.self, from: data).releases ?? []).filter { $0.status != "Withdrawn" }
+        return data
+    }
+
+    private static func ordina(_ ris: [MBEdizione], artista: String, titolo: String) -> [MBEdizione] {
         // Prima le edizioni con artista e titolo uguali, poi in ordine di data
         let a = WebTesto.norm(artista), t = WebTesto.norm(titolo)
         func punti(_ x: MBEdizione) -> Int {
@@ -241,6 +308,7 @@ enum Discogs {
 enum CampoWeb: String, CaseIterable, Identifiable {
     case titolo = "Titolo", anno = "Anno", etichetta = "Etichetta", catalogo = "N. catalogo", formato = "Formato", genere = "Genere"
     case prezzoDiscogs = "Prezzo stimato Discogs"
+    case tracce = "Tracce"
     var id: String { rawValue }
 
     func valore(in d: Disco) -> String {
@@ -252,6 +320,7 @@ enum CampoWeb: String, CaseIterable, Identifiable {
         case .formato: d.formato
         case .genere: d.genere ?? ""
         case .prezzoDiscogs: d.prezzoDiscogs.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
+        case .tracce: TracceTesto.testo(d.tracce)
         }
     }
 
@@ -264,6 +333,7 @@ enum CampoWeb: String, CaseIterable, Identifiable {
         case .formato: d.formato = v
         case .genere: d.genere = v
         case .prezzoDiscogs: d.prezzoDiscogs = Double(v)
+        case .tracce: d.tracce = TracceTesto.leggi(v)
         }
     }
 }
@@ -298,6 +368,9 @@ struct WebAlbumPicker: View {
 
     @State private var spunte: [CampoWeb: Bool] = [:]
     @State private var copertinaEdizione = true
+    /// Tracce trovate, per edizione ("mb:<id>") o album iTunes ("it:<id>"); nil = in corso, [] = nessuna
+    @State private var tracce: [String: [Traccia]] = [:]
+    @State private var fonteTracce: [String: String] = [:]
     @State private var applicando = false
 
     var body: some View {
@@ -319,6 +392,7 @@ struct WebAlbumPicker: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } }
             }
             .task { await avvia() }
+            .task(id: chiaveTracce) { await caricaTracce() }
         }
         #if os(macOS)
         .frame(minWidth: 620, minHeight: 640)
@@ -400,14 +474,28 @@ struct WebAlbumPicker: View {
                 let ora = campo.valore(in: disco)
                 let uguale = ora == nuovoValore
                 Toggle(isOn: Binding(get: { spunte[campo] ?? false }, set: { spunte[campo] = $0 })) {
-                    Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)\(campo == .prezzoDiscogs ? " €" : "")")
-                        + Text(campo == .prezzoDiscogs ? "  (prezzo suggerito per \(prezzoDiscogsScelto?.condizione ?? "Near Mint"))" : "").foregroundColor(.secondary)
-                        + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
+                    if campo == .tracce, let tr = tracceTrovate {
+                        Text("\(Text("Tracce:").bold()) \(riassunto(tr))")
+                            + Text("  (da \(fonteTracce[chiaveTracce ?? ""] ?? "web"))").foregroundColor(.secondary)
+                            + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(disco.tracce?.count ?? 0) brani)").foregroundColor(.secondary)
+                    } else {
+                        Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)\(campo == .prezzoDiscogs ? " €" : "")")
+                            + Text(campo == .prezzoDiscogs ? "  (prezzo suggerito per \(prezzoDiscogsScelto?.condizione ?? "Near Mint"))" : "").foregroundColor(.secondary)
+                            + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
+                    }
                 }
                 .disabled(uguale)
                 #if os(macOS)
                 .toggleStyle(.checkbox)
                 #endif
+            }
+            if let tr = tracceTrovate, !tr.isEmpty {
+                DisclosureGroup("Vedi le tracce") { TabellaTracce(tracce: tr).padding(.top, 4) }
+                    .font(.callout)
+            } else if let k = chiaveTracce, tracce[k] == nil {
+                Text("Cerco le tracce…").font(.caption).foregroundStyle(.secondary)
+            } else if chiaveTracce != nil {
+                Text("Tracce non disponibili per questa scelta.").font(.caption).foregroundStyle(.secondary)
             }
             if let e = edizione, discogsInCorso.contains(e.id) {
                 Text("Cerco il prezzo su Discogs…").font(.caption).foregroundStyle(.secondary)
@@ -453,7 +541,35 @@ struct WebAlbumPicker: View {
         v[.formato] = e?.formato
         v[.genere] = a?.primaryGenreName
         v[.prezzoDiscogs] = prezzoDiscogsScelto.map { String($0.prezzo) }
+        v[.tracce] = tracceTrovate.map { TracceTesto.testo($0) }
         return v.filter { !$0.value.isEmpty }
+    }
+
+    /// Tracce della scelta attuale: edizione MusicBrainz, altrimenti album iTunes
+    private var chiaveTracce: String? {
+        if let e = edizione { return "mb:\(e.id)" }
+        return albumScelto.map { "it:\($0.collectionId)" }
+    }
+    private var tracceTrovate: [Traccia]? { chiaveTracce.flatMap { tracce[$0] } }
+
+    private func riassunto(_ tr: [Traccia]) -> String {
+        let tot = TracceTesto.totale(tr)
+        return "\(tr.count) brani" + (tot > 0 ? " · " + TracceTesto.durata(tot) : "")
+    }
+
+    private func caricaTracce() async {
+        guard let k = chiaveTracce, tracce[k] == nil else { return }
+        let e = edizione, a = albumScelto
+        var tr: [Traccia] = [], fonte = ""
+        if let e, let t = try? await MusicBrainz.tracce(e) { tr = t; fonte = "MusicBrainz" }
+        if tr.isEmpty, let a, let t = try? await Itunes.tracce(a) { tr = t; fonte = "iTunes" }
+        guard !Task.isCancelled else { return }
+        tracce[k] = tr
+        fonteTracce[k] = fonte
+        // Spuntate solo se il disco non ha ancora tracce (le altre spunte restano come le hai lasciate)
+        if k == chiaveTracce, !tr.isEmpty, spunte[.tracce] == nil {
+            spunte[.tracce] = disco.tracce?.isEmpty ?? true
+        }
     }
 
     private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
@@ -618,5 +734,39 @@ struct WebAlbumPicker: View {
         }
         onApply(scelti, edizione?.asin)
         dismiss()
+    }
+}
+
+// MARK: Tabella tracce (N. · Titolo · Durata)
+
+struct TabellaTracce: View {
+    let tracce: [Traccia]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+            GridRow {
+                Text("N.").foregroundStyle(.secondary)
+                Text("Titolo").foregroundStyle(.secondary)
+                Text("Durata").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            }
+            .font(.caption.weight(.semibold))
+            Divider()
+            ForEach(Array(tracce.enumerated()), id: \.offset) { _, t in
+                GridRow {
+                    Text(t.n).foregroundStyle(.secondary).monospacedDigit()
+                    Text(t.titolo).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(TracceTesto.durata(t.durata)).monospacedDigit()
+                }
+            }
+            let tot = TracceTesto.totale(tracce)
+            if tot > 0 {
+                Divider()
+                GridRow {
+                    Text("")
+                    Text("Durata totale").bold()
+                    Text(TracceTesto.durata(tot)).bold().monospacedDigit()
+                }
+            }
+        }
     }
 }

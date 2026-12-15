@@ -64,10 +64,11 @@ struct Disco: Codable, Identifiable, Hashable {
     var copertinaPath: String?
     var note: String?          // nel database "note": è il Luogo acquisto
     var annotazioni: String?   // Note libere sul disco
+    var tracce: [Traccia]?     // Lista tracce (numero, titolo, durata)
     var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato, annotazioni
+        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato, annotazioni, tracce
         case numeroCatalogo = "numero_catalogo"
         case prezzoAmazon = "prezzo_amazon"
         case prezzoDiscogs = "prezzo_discogs"
@@ -99,6 +100,7 @@ struct Disco: Codable, Identifiable, Hashable {
         try c.encode(copertinaPath, forKey: .copertinaPath)
         try c.encode(note.nilIfBlank, forKey: .note)
         try c.encode(annotazioni.nilIfBlank, forKey: .annotazioni)
+        try c.encode((tracce?.isEmpty ?? true) ? nil : tracce, forKey: .tracce)
     }
 }
 
@@ -134,5 +136,51 @@ extension Optional where Wrapped == String {
     var nilIfBlank: String? {
         guard let s = self?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
         return s
+    }
+}
+
+// MARK: Tracce
+
+/// Una traccia del disco: numero ("A1", "3", "1.05"), titolo e durata in secondi (facoltativa).
+struct Traccia: Codable, Hashable {
+    var n: String
+    var titolo: String
+    var durata: Int?
+}
+
+/// Tracce scritte come testo, una per riga: "A1 | Speak to Me | 1:08"
+enum TracceTesto {
+    static func durata(_ s: Int?) -> String {
+        guard let s else { return "" }
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    static func leggiDurata(_ t: String) -> Int? {
+        let p = t.trimmingCharacters(in: .whitespaces).split(whereSeparator: { ":.'".contains($0) }).map { Int($0) }
+        guard !p.isEmpty, p.count <= 3, p.allSatisfy({ $0 != nil }) else { return nil }
+        return p.reduce(0) { $0 * 60 + $1! }
+    }
+
+    static func totale(_ tr: [Traccia]) -> Int { tr.reduce(0) { $0 + ($1.durata ?? 0) } }
+
+    static func testo(_ tr: [Traccia]?) -> String {
+        (tr ?? []).map { t in
+            [t.n, t.titolo, durata(t.durata)].filter { !$0.isEmpty }.joined(separator: " | ")
+        }.joined(separator: "\n")
+    }
+
+    static func leggi(_ testo: String) -> [Traccia]? {
+        let righe = testo.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let tr = righe.enumerated().map { (i, r) -> Traccia in
+            var p = r.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if p.count == 1 { p = [String(i + 1), p[0], ""] }
+            else if p.count == 2 {
+                let soloNumero = p[1].allSatisfy(\.isNumber)
+                p = leggiDurata(p[1]) != nil && !soloNumero ? [String(i + 1), p[0], p[1]] : [p[0], p[1], ""]
+            }
+            let d = leggiDurata(p.dropFirst(2).joined(separator: ":"))
+            return Traccia(n: p[0].isEmpty ? String(i + 1) : p[0], titolo: p[1], durata: d == 0 ? nil : d)
+        }
+        return tr.isEmpty ? nil : tr
     }
 }
