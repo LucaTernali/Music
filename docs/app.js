@@ -449,7 +449,7 @@ function openDisco(d) {
   if (!d) { fd.formato.value = 'Vinile LP'; fd.stato.value = 'Acquistato'; }
   setCoverPreview(d ? coverHTML(d) : vinylSVG('nuovo'));
   $('#cover-remove').hidden = !d?.copertina_path;
-  itunesBox(false);
+  webBox(false);
   resetDelete('#del-disco', !d);
   $('#dlg-disco').showModal();
 }
@@ -464,65 +464,189 @@ $('#cover-file').addEventListener('change', async (e) => {
     $('#cover-remove').hidden = false;
   } catch { toast('Immagine non leggibile.'); }
 });
-// ---------- Copertina da iTunes / Apple Music ----------
-// Cerca gli album con artista + titolo e scarica la copertina scelta (1000×1000, poi ridotta a 800).
-let itunesRisultati = [];
-const itunesBox = (on) => { $('#itunes-box').hidden = !on; if (!on) $('#itunes-grid').innerHTML = ''; };
+// ---------- Dal web: copertina (iTunes / Apple Music) e dati dell'edizione (MusicBrainz) ----------
+// 1) copertine da iTunes  2) edizioni da MusicBrainz (etichetta, N. catalogo, anno, formato)
+// 3) riepilogo: scegli quali campi del disco compilare.
+const web = { itunes: [], mb: [], album: null, edizione: null, mbTimer: 0, mbUltima: 0 };
+const normTxt = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const webBox = (on) => { $('#itunes-box').hidden = !on; if (!on) { $('#itunes-grid').innerHTML = ''; $('#mb-list').innerHTML = ''; $('#web-dati').innerHTML = ''; } };
+const webMsg = (sel, t) => { $(sel).textContent = t; };
+
 async function cercaItunes(paese, termine) {
   const url = `https://itunes.apple.com/search?entity=album&limit=30&country=${paese}&term=${encodeURIComponent(termine)}`;
   const r = await fetch(url);
   if (!r.ok) throw new Error(r.status);
-  return (await r.json()).results ?? [];
+  return ((await r.json()).results ?? []).filter((x) => x.artworkUrl100);
 }
+// Titolo "pulito": senza (2016 Remaster), (Deluxe Edition), - EP, - Single…
+const titoloPulito = (s) => (s || '')
+  .replace(/\s*[([][^)\]]*(remaster|deluxe|edition|version|anniversary|expanded|bonus|mix|live)[^)\]]*[)\]]/gi, '')
+  .replace(/\s+-\s+(EP|Single)$/i, '').trim();
+// Etichetta ricavata dalla riga dei diritti di iTunes ("℗ 1979 Pink Floyd Music Ltd")
+const etichettaItunes = (c) => {
+  if (!c) return '';
+  const m = c.match(/licen[cs]e (?:to|with)\s+([^,;]+)/i) || c.match(/owned by\s+([^,;]+)/i);
+  const nome = (m ? m[1] : c).replace(/[℗©]|\(P\)|\(C\)/gi, '').replace(/\b(19|20)\d{2}\b/g, '')
+    .replace(/^[\s,.-]+|[\s,.]+$/g, '').trim();
+  return nome.length <= 40 && !/copyright|recording|rights/i.test(nome) ? nome : ''; // se è una frase, niente
+};
+
+async function cercaMusicBrainz(artista, titolo) {
+  const q = (s) => s.replace(/["\\]/g, ' ').trim();
+  const parti = [titolo && `release:"${q(titolo)}"`, artista && `artist:"${q(artista)}"`].filter(Boolean).join(' AND ');
+  // MusicBrainz accetta al massimo 1 richiesta al secondo
+  const attesa = web.mbUltima + 1100 - Date.now();
+  if (attesa > 0) await new Promise((r) => setTimeout(r, attesa));
+  web.mbUltima = Date.now();
+  const r = await fetch(`https://musicbrainz.org/ws/2/release?fmt=json&limit=40&query=${encodeURIComponent(parti)}`);
+  if (!r.ok) throw new Error(r.status);
+  return ((await r.json()).releases ?? []).filter((x) => x.status !== 'Withdrawn');
+}
+const mbFormato = (r) => {
+  const f = (r.media ?? []).map((m) => m.format || '').join(' ');
+  const tipo = r['release-group']?.['primary-type'];
+  if (/7"/.test(f)) return 'Vinile 7"';
+  if (/Vinyl/i.test(f)) return tipo === 'Album' || !/12"/.test(f) ? 'Vinile LP' : 'Vinile 12"';
+  if (/CD/i.test(f)) return 'CD';
+  if (/Cassette/i.test(f)) return 'Cassetta';
+  return '';
+};
+const mbEtichetta = (r) => [...new Set((r['label-info'] ?? []).map((l) => l.label?.name).filter(Boolean))].join(' / ');
+const mbCatalogo = (r) => [...new Set((r['label-info'] ?? []).map((l) => l['catalog-number']).filter((c) => c && c !== '[none]'))].join(' / ');
+
+async function mostraEdizioni(artista, titolo) {
+  web.mb = []; web.edizione = null;
+  $('#mb-list').innerHTML = '';
+  webMsg('#mb-msg', 'Cerco le edizioni su MusicBrainz…');
+  try {
+    const ris = await cercaMusicBrainz(artista, titolo);
+    // Prima le edizioni con artista e titolo uguali, poi in ordine di data
+    const a = normTxt(artista), t = normTxt(titolo);
+    const punti = (x) => (a && normTxt(x['artist-credit']?.map((c) => c.name).join(' ')).includes(a) ? 2 : 0) + (t && normTxt(x.title) === t ? 3 : 0);
+    web.mb = ris.map((x, i) => [x, punti(x), i]).sort((p, q) => q[1] - p[1] || (p[0].date || '9999').localeCompare(q[0].date || '9999') || p[2] - q[2]).map((p) => p[0]);
+    webMsg('#mb-msg', web.mb.length ? 'Scegli la tua edizione (facoltativo):' : 'Nessuna edizione trovata su MusicBrainz.');
+    $('#mb-list').innerHTML = web.mb.map((r, i) => `
+      <button type="button" class="mb-item" data-i="${i}">
+        <img src="https://coverartarchive.org/release/${esc(r.id)}/front-250" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <span class="mb-txt"><b>${esc(r.title)}</b> <span class="muted">${esc(r['artist-credit']?.map((c) => c.name).join(', ') || '')}</span><br>
+        ${esc([r.date?.slice(0, 4), r.country, (r.media ?? []).map((m) => m.format).filter(Boolean).join(' + '), mbEtichetta(r), mbCatalogo(r)].filter(Boolean).join(' · '))}</span>
+      </button>`).join('');
+  } catch {
+    webMsg('#mb-msg', 'MusicBrainz non risponde (è spesso occupato): riprova tra qualche secondo.');
+  }
+  mostraDati();
+}
+
+// Riepilogo dei campi: spuntati quelli vuoti, gli altri si spuntano per sovrascriverli
+function mostraDati() {
+  const al = web.album, ed = web.edizione;
+  if (!al && !ed) { $('#web-dati').innerHTML = ''; return; }
+  const nuovo = !editingDisco;
+  const v = {
+    titolo: ed?.title || titoloPulito(al?.collectionName),
+    anno: ed?.date?.slice(0, 4) || al?.releaseDate?.slice(0, 4) || '',
+    etichetta: ed ? mbEtichetta(ed) : etichettaItunes(al?.copyright),
+    numero_catalogo: ed ? mbCatalogo(ed) : '',
+    formato: ed ? mbFormato(ed) : '',
+    genere: al?.primaryGenreName || '',
+  };
+  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere' };
+  const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
+    const ora = fd[k].value.trim();
+    const uguale = ora === String(x);
+    // Spuntato se il campo è vuoto o cambia solo maiuscole/accenti; altrimenti lo spunti tu per sovrascrivere
+    const spunta = !ora || normTxt(ora) === normTxt(String(x)) || (k === 'formato' && nuovo);
+    return `<label class="web-campo"><input type="checkbox" data-k="${k}" value="${esc(x)}" ${spunta && !uguale ? 'checked' : ''} ${uguale ? 'disabled' : ''}>
+      <span><b>${nomi[k]}:</b> ${esc(x)}${ora && !uguale ? ` <span class="muted">(ora: ${esc(ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
+  });
+  const copEd = ed && !web.copertinaScelta
+    ? `<label class="web-campo"><input type="checkbox" id="web-cop-ed" checked><span><b>Copertina:</b> quella di questa edizione (se disponibile)</span></label>` : '';
+  $('#web-dati').innerHTML = `
+    <p class="web-tit">Dati da inserire nel disco</p>
+    ${righe.join('')}${copEd}
+    <p class="muted web-nota">${ed ? 'Dati dell’edizione scelta su MusicBrainz' : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
+    <button type="button" class="primary" id="web-applica">Inserisci i dati selezionati</button>`;
+}
+
 $('#cover-search').addEventListener('click', async () => {
   const artista = fd.artista.value.trim(), titolo = fd.titolo.value.trim();
-  if (!artista && !titolo) { itunesBox(true); $('#itunes-msg').textContent = 'Scrivi prima artista e titolo dell’album.'; return; }
-  itunesBox(true);
-  $('#itunes-msg').textContent = 'Cerco su iTunes…';
+  webBox(true);
+  web.album = null; web.edizione = null; web.copertinaScelta = false; $('#web-dati').innerHTML = '';
+  if (!artista && !titolo) { webMsg('#itunes-msg', 'Scrivi prima artista e titolo dell’album.'); webMsg('#mb-msg', ''); return; }
+  webMsg('#itunes-msg', 'Cerco su iTunes…');
   const btn = $('#cover-search'); btn.disabled = true;
+  mostraEdizioni(artista, titolo);
   try {
     const termine = `${artista} ${titolo}`.trim();
-    const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-    const a = norm(artista), t = norm(titolo);
-    const punti = (x) => (a && norm(x.artistName).includes(a) ? 2 : 0) + (t && norm(x.collectionName).includes(t) ? 3 : 0);
-    let ris = (await cercaItunes('it', termine)).filter((x) => x.artworkUrl100);
+    const a = normTxt(artista), t = normTxt(titolo);
+    const punti = (x) => (a && normTxt(x.artistName).includes(a) ? 2 : 0) + (t && normTxt(x.collectionName).includes(t) ? 3 : 0);
+    let ris = await cercaItunes('it', termine);
     // Se nel negozio italiano manca l'album giusto, cerca anche in quello USA
     if (!ris.some((x) => punti(x) >= (t ? 3 : 2))) {
       const visti = new Set(ris.map((x) => x.collectionId));
-      ris = ris.concat((await cercaItunes('us', termine)).filter((x) => x.artworkUrl100 && !visti.has(x.collectionId)));
+      ris = ris.concat((await cercaItunes('us', termine)).filter((x) => !visti.has(x.collectionId)));
     }
     // Prima gli album con titolo e artista uguali a quelli scritti
-    ris = ris.map((x, i) => [x, punti(x), i]).sort((p, q) => q[1] - p[1] || p[2] - q[2]).map((p) => p[0]);
-    itunesRisultati = ris;
-    $('#itunes-msg').textContent = ris.length ? 'Scegli la copertina:' : 'Nessuna copertina trovata. Prova a scrivere diversamente artista o titolo.';
-    $('#itunes-grid').innerHTML = ris.map((x, i) => `
+    web.itunes = ris.map((x, i) => [x, punti(x), i]).sort((p, q) => q[1] - p[1] || p[2] - q[2]).map((p) => p[0]);
+    webMsg('#itunes-msg', web.itunes.length ? 'Scegli la copertina:' : 'Nessuna copertina su iTunes: puoi usare quella di un’edizione MusicBrainz qui sotto.');
+    $('#itunes-grid').innerHTML = web.itunes.map((x, i) => `
       <button type="button" class="itunes-item" data-i="${i}" title="${esc(x.artistName)} – ${esc(x.collectionName)}">
         <img src="${esc(x.artworkUrl100.replace('100x100bb', '200x200bb'))}" alt="" loading="lazy">
         <span class="it-alb">${esc(x.collectionName)}</span>
         <span class="it-art">${esc(x.artistName)}${x.releaseDate ? ' · ' + esc(x.releaseDate.slice(0, 4)) : ''}</span>
       </button>`).join('');
   } catch {
-    $('#itunes-msg').textContent = 'iTunes non risponde. Controlla la connessione e riprova.';
+    webMsg('#itunes-msg', 'iTunes non risponde. Controlla la connessione e riprova.');
   } finally { btn.disabled = false; }
 });
+
+async function usaCopertina(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  newCoverBlob = await resizeImage(await r.blob(), 800);
+  removeCover = false;
+  setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
+  $('#cover-remove').hidden = false;
+}
+
 $('#itunes-grid').addEventListener('click', async (e) => {
   const b = e.target.closest('.itunes-item');
   if (!b) return;
-  const x = itunesRisultati[+b.dataset.i];
-  $('#itunes-msg').textContent = 'Scarico la copertina…';
+  const x = web.itunes[+b.dataset.i];
+  webMsg('#itunes-msg', 'Scarico la copertina…');
   try {
-    const r = await fetch(x.artworkUrl100.replace('100x100bb', '1000x1000bb'));
-    if (!r.ok) throw new Error(r.status);
-    newCoverBlob = await resizeImage(await r.blob(), 800);
-    removeCover = false;
-    setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
-    $('#cover-remove').hidden = false;
-    // Se l'anno è vuoto lo prende dall'album scelto
-    if (!fd.anno.value && x.releaseDate) fd.anno.value = x.releaseDate.slice(0, 4);
-    itunesBox(false);
-  } catch { $('#itunes-msg').textContent = 'Non sono riuscito a scaricare la copertina. Riprova.'; }
+    await usaCopertina(x.artworkUrl100.replace('100x100bb', '1000x1000bb'));
+    web.album = x; web.copertinaScelta = true;
+    for (const el of $('#itunes-grid').children) el.classList.toggle('scelto', el === b);
+    webMsg('#itunes-msg', '✓ Copertina impostata. Puoi sceglierne un’altra.');
+    // Cerca le edizioni dell'album scelto (titolo e artista come su iTunes)
+    mostraEdizioni(x.artistName, titoloPulito(x.collectionName));
+  } catch { webMsg('#itunes-msg', 'Non sono riuscito a scaricare la copertina. Riprova.'); }
 });
-$('#itunes-close').addEventListener('click', () => itunesBox(false));
+
+$('#mb-list').addEventListener('click', (e) => {
+  const b = e.target.closest('.mb-item');
+  if (!b) return;
+  const r = web.mb[+b.dataset.i];
+  web.edizione = web.edizione === r ? null : r; // secondo clic: deseleziona
+  for (const el of $('#mb-list').children) el.classList.toggle('scelto', web.edizione && el === b);
+  mostraDati();
+  $('#web-dati').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+
+$('#web-dati').addEventListener('click', async (e) => {
+  if (e.target.id !== 'web-applica') return;
+  const btn = e.target;
+  for (const c of $('#web-dati').querySelectorAll('input[data-k]:checked')) fd[c.dataset.k].value = c.value;
+  if ($('#web-cop-ed')?.checked && web.edizione) {
+    btn.disabled = true; btn.textContent = 'Scarico la copertina…';
+    try { await usaCopertina(`https://coverartarchive.org/release/${web.edizione.id}/front-500`); }
+    catch { toast('Copertina dell’edizione non disponibile: usa iTunes o “Dal dispositivo”.'); }
+  }
+  webBox(false);
+  toast('Dati inseriti: controlla e premi Salva.');
+});
+$('#itunes-close').addEventListener('click', () => webBox(false));
 
 $('#cover-remove').addEventListener('click', () => {
   newCoverBlob = null;

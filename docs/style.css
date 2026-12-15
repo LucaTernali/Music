@@ -313,3 +313,20 @@ body.wide .list .nw{white-space:nowrap}
 .cover-src-tit{font-weight:600}
 .cover-src .file{font-size:14px}
 .cover-src .ghost{align-self:flex-start}
+
+/* ---------- Edizioni MusicBrainz e riepilogo dati ---------- */
+.itunes-item.scelto,.mb-item.scelto{border-color:var(--red-ink);box-shadow:0 0 0 1px var(--red-ink)}
+.mb-head{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.mb-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.mb-list:empty{display:none}
+.mb-item{display:flex;gap:10px;align-items:center;padding:6px 8px;border:1px solid transparent;border-radius:10px;background:var(--bg);text-align:left;cursor:pointer;font-size:13px;line-height:1.35;min-height:0}
+.mb-item:hover,.mb-item:focus-visible{border-color:var(--red-ink)}
+.mb-item img{width:44px;height:44px;flex:none;object-fit:cover;border-radius:4px;background:var(--line)}
+.web-dati:empty{display:none}
+.web-dati{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.web-tit{margin:0 0 2px;font-weight:600;color:var(--red-ink)}
+.web-campo{display:flex;gap:8px;align-items:flex-start;font-size:14px;font-weight:400;cursor:pointer}
+.web-campo input{width:auto;min-height:0;margin-top:3px}
+.web-nota{margin:2px 0 4px;font-size:12.5px}
+.web-dati .primary{align-self:flex-start}
+.mb-item{flex:none;height:auto;width:100%;white-space:normal;justify-content:flex-start}

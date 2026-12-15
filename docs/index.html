@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-8">
+<link rel="stylesheet" href="style.css?v=2026.12.15-9">
 </head>
 <body>
 
@@ -130,7 +130,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-8</p>
+  <p class="version">Versione 2026.12.15-9</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -174,6 +174,9 @@
     <div id="itunes-box" class="itunes-box" hidden>
       <div class="itunes-head"><span id="itunes-msg"></span><button type="button" class="link" id="itunes-close">Chiudi</button></div>
       <div id="itunes-grid" class="itunes-grid"></div>
+      <div class="itunes-head mb-head"><span id="mb-msg"></span></div>
+      <div id="mb-list" class="mb-list"></div>
+      <div id="web-dati" class="web-dati"></div>
     </div>
     <div class="fields">
       <label>Artista * <input name="artista" list="artisti" autocomplete="off" required></label>
@@ -257,6 +260,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-8"></script>
+<script type="module" src="app.js?v=2026.12.15-9"></script>
 </body>
 </html>
