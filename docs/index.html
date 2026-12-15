@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-2">
+<link rel="stylesheet" href="style.css?v=2026.12.15-3">
 </head>
 <body>
 
@@ -98,7 +98,7 @@
           <thead><tr>
             <th class="c-cover"><span class="sr">Copertina</span></th>
             <th>Artista</th><th>Album</th><th>Anno</th><th>Genere</th><th>Formato</th><th>Etichetta</th><th>Stato</th><th>Nuovo/<wbr>Usato</th><th>Condizioni</th>
-            <th>Acquistato il</th><th class="num">Prezzo<br><span class="intera">Riferimento</span><br>Amazon</th><th class="num">Prezzo<br><span class="intera">Stimato</span><br>Discogs</th><th class="num">Prezzo acquisto</th><th class="c-note">Note</th><th>Posizione</th><th>N. catalogo</th>
+            <th>Acquistato il</th><th class="num">Prezzo acquisto</th><th class="num">Prezzo<br><span class="intera">Riferimento</span><br>Amazon</th><th class="num">Prezzo<br><span class="intera">Stimato</span><br>Discogs</th><th class="c-note">Note</th><th>Posizione</th><th>N. catalogo</th>
           </tr></thead>
           <tbody id="dischi-rows"></tbody>
         </table>
@@ -120,7 +120,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-2</p>
+  <p class="version">Versione 2026.12.15-3</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -169,9 +169,9 @@
       <label>Condizioni <select name="condizioni"></select></label>
       <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
       <label>Data acquisto <input name="data_acquisto" type="date"></label>
+      <label>Prezzo acquisto (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Prezzo riferimento Amazon (€) <input name="prezzo_amazon" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Prezzo stimato Discogs (€) <input name="prezzo_discogs" type="number" min="0" step="0.01" inputmode="decimal"></label>
-      <label>Prezzo acquisto (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Note <textarea name="note" rows="3"></textarea></label>
     </div>
@@ -239,6 +239,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-2"></script>
+<script type="module" src="app.js?v=2026.12.15-3"></script>
 </body>
 </html>

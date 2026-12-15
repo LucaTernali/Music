@@ -96,9 +96,9 @@ struct DiscoDetailView: View {
                 Campo(nome: "N. catalogo", valore: d.numeroCatalogo),
                 Campo(nome: "Posizione", valore: d.posizione),
                 Campo(nome: "Acquistato il", valore: d.dataAcquisto == nil ? nil : Fmt.data(d.dataAcquisto)),
+                Campo(nome: "Prezzo acquisto", valore: d.prezzo == nil ? nil : Fmt.prezzo(d.prezzo)),
                 Campo(nome: "Prezzo riferimento Amazon", valore: d.prezzoAmazon == nil ? nil : Fmt.prezzo(d.prezzoAmazon)),
                 Campo(nome: "Prezzo stimato Discogs", valore: d.prezzoDiscogs == nil ? nil : Fmt.prezzo(d.prezzoDiscogs)),
-                Campo(nome: "Prezzo acquisto", valore: d.prezzo == nil ? nil : Fmt.prezzo(d.prezzo)),
                 Campo(nome: "Comprato", valore: d.statoAcquisto),
             ]
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .topLeading)], alignment: .leading, spacing: 14) {
