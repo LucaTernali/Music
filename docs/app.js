@@ -495,13 +495,19 @@ const etichettaItunes = (c) => {
 async function cercaMusicBrainz(artista, titolo) {
   const q = (s) => s.replace(/["\\]/g, ' ').trim();
   const parti = [titolo && `release:"${q(titolo)}"`, artista && `artist:"${q(artista)}"`].filter(Boolean).join(' AND ');
-  // MusicBrainz accetta al massimo 1 richiesta al secondo
-  const attesa = web.mbUltima + 1100 - Date.now();
-  if (attesa > 0) await new Promise((r) => setTimeout(r, attesa));
-  web.mbUltima = Date.now();
-  const r = await fetch(`https://musicbrainz.org/ws/2/release?fmt=json&limit=40&query=${encodeURIComponent(parti)}`);
-  if (!r.ok) throw new Error(r.status);
-  return ((await r.json()).releases ?? []).filter((x) => x.status !== 'Withdrawn');
+  const url = `https://musicbrainz.org/ws/2/release?fmt=json&limit=40&query=${encodeURIComponent(parti)}`;
+  // MusicBrainz accetta al massimo 1 richiesta al secondo e, quando è carico, risponde 503:
+  // in quel caso riprova da solo, aspettando un po' di più ogni volta.
+  for (let tentativo = 0; ; tentativo++) {
+    const attesa = web.mbUltima + 1100 + tentativo * 1500 - Date.now();
+    if (attesa > 0) await new Promise((r) => setTimeout(r, attesa));
+    web.mbUltima = Date.now();
+    let r;
+    try { r = await fetch(url, { signal: AbortSignal.timeout(15000) }); } catch (e) { if (tentativo >= 4) throw e; continue; }
+    if (r.ok) return ((await r.json()).releases ?? []).filter((x) => x.status !== 'Withdrawn');
+    if (tentativo >= 4 || (r.status !== 503 && r.status !== 429 && r.status < 500)) throw new Error(r.status);
+    webMsg('#mb-msg', `MusicBrainz è occupato, riprovo… (${tentativo + 2}/5)`);
+  }
 }
 const mbFormato = (r) => {
   const f = (r.media ?? []).map((m) => m.format || '').join(' ');
@@ -516,11 +522,13 @@ const mbEtichetta = (r) => [...new Set((r['label-info'] ?? []).map((l) => l.labe
 const mbCatalogo = (r) => [...new Set((r['label-info'] ?? []).map((l) => l['catalog-number']).filter((c) => c && c !== '[none]'))].join(' / ');
 
 async function mostraEdizioni(artista, titolo) {
+  const mia = web.mbRicerca = (web.mbRicerca || 0) + 1; // vale solo l'ultima ricerca
   web.mb = []; web.edizione = null;
   $('#mb-list').innerHTML = '';
   webMsg('#mb-msg', 'Cerco le edizioni su MusicBrainz…');
   try {
     const ris = await cercaMusicBrainz(artista, titolo);
+    if (mia !== web.mbRicerca) return;
     // Prima le edizioni con artista e titolo uguali, poi in ordine di data
     const a = normTxt(artista), t = normTxt(titolo);
     const punti = (x) => (a && normTxt(x['artist-credit']?.map((c) => c.name).join(' ')).includes(a) ? 2 : 0) + (t && normTxt(x.title) === t ? 3 : 0);
@@ -533,7 +541,9 @@ async function mostraEdizioni(artista, titolo) {
         ${esc([r.date?.slice(0, 4), r.country, (r.media ?? []).map((m) => m.format).filter(Boolean).join(' + '), mbEtichetta(r), mbCatalogo(r)].filter(Boolean).join(' · '))}</span>
       </button>`).join('');
   } catch {
-    webMsg('#mb-msg', 'MusicBrainz non risponde (è spesso occupato): riprova tra qualche secondo.');
+    if (mia !== web.mbRicerca) return;
+    webMsg('#mb-msg', 'MusicBrainz non risponde (è spesso occupato).');
+    $('#mb-list').innerHTML = '<button type="button" class="ghost" id="mb-riprova">Riprova MusicBrainz</button>';
   }
   mostraDati();
 }
@@ -690,6 +700,10 @@ async function usaCopertina(url) {
   setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
   $('#cover-remove').hidden = false;
 }
+
+$('#mb-list').addEventListener('click', (e) => {
+  if (e.target.id === 'mb-riprova') mostraEdizioni(fd.artista.value.trim(), fd.titolo.value.trim());
+});
 
 $('#itunes-grid').addEventListener('click', async (e) => {
   const b = e.target.closest('.itunes-item');

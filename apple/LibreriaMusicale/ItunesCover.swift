@@ -154,19 +154,29 @@ enum MusicBrainz {
     private static var ultima = Date.distantPast
 
     static func cercaEdizioni(artista: String, titolo: String) async throws -> [MBEdizione] {
-        // MusicBrainz accetta al massimo 1 richiesta al secondo
-        let attesa = 1.1 - Date().timeIntervalSince(ultima)
-        if attesa > 0 { try await Task.sleep(for: .seconds(attesa)) }
-        ultima = Date()
         func q(_ s: String) -> String { s.replacingOccurrences(of: "\"", with: " ").replacingOccurrences(of: "\\", with: " ").trimmingCharacters(in: .whitespaces) }
         let query = [titolo.isEmpty ? nil : "release:\"\(q(titolo))\"", artista.isEmpty ? nil : "artist:\"\(q(artista))\""]
             .compactMap { $0 }.joined(separator: " AND ")
         var c = URLComponents(string: "https://musicbrainz.org/ws/2/release")!
         c.queryItems = [.init(name: "fmt", value: "json"), .init(name: "limit", value: "40"), .init(name: "query", value: query)]
-        var req = URLRequest(url: c.url!)
+        var req = URLRequest(url: c.url!, timeoutInterval: 15)
         req.setValue("LibreriaMusicale/1.0 (uso personale)", forHTTPHeaderField: "User-Agent")
-        let (data, risposta) = try await URLSession.shared.data(for: req)
-        if let h = risposta as? HTTPURLResponse, h.statusCode != 200 { throw URLError(.badServerResponse) }
+        // MusicBrainz accetta al massimo 1 richiesta al secondo e, quando è carico, risponde 503:
+        // in quel caso riprova da solo (fino a 5 volte), aspettando un po' di più ogni volta.
+        var data = Data()
+        for tentativo in 0..<5 {
+            let attesa = 1.1 + Double(tentativo) * 1.5 - Date().timeIntervalSince(ultima)
+            if attesa > 0 { try await Task.sleep(for: .seconds(attesa)) }
+            ultima = Date()
+            do {
+                let (d, risposta) = try await URLSession.shared.data(for: req)
+                let codice = (risposta as? HTTPURLResponse)?.statusCode ?? 200
+                if codice == 200 { data = d; break }
+                if tentativo == 4 || !(codice == 429 || codice >= 500) { throw URLError(.badServerResponse) }
+            } catch let e as URLError where e.code != .badServerResponse && e.code != .cancelled {
+                if tentativo == 4 { throw e }
+            }
+        }
         let ris = (try JSONDecoder().decode(Risposta.self, from: data).releases ?? []).filter { $0.status != "Withdrawn" }
         // Prima le edizioni con artista e titolo uguali, poi in ordine di data
         let a = WebTesto.norm(artista), t = WebTesto.norm(titolo)
@@ -267,6 +277,7 @@ struct WebAlbumPicker: View {
 
     @State private var edizioni: [MBEdizione] = []
     @State private var msgMB: String? = "Cerco le edizioni su MusicBrainz…"
+    @State private var riprovaMB: (artista: String, titolo: String)? // ricerca fallita da ripetere
     @State private var edizione: MBEdizione?
     @State private var ricercaMB: Task<Void, Never>?
     @State private var discogs: [String: DiscogsEsito] = [:]
@@ -341,6 +352,9 @@ struct WebAlbumPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Edizione (MusicBrainz)").font(.headline).foregroundStyle(Color.vinile)
             if let msgMB { Text(msgMB).foregroundStyle(.secondary) }
+            if let r = riprovaMB {
+                Button("Riprova MusicBrainz") { cercaEdizioni(artista: r.artista, titolo: r.titolo) }
+            }
             ForEach(edizioni) { e in
                 Button {
                     edizione = edizione == e ? nil : e   // secondo tocco: deseleziona
@@ -555,7 +569,7 @@ struct WebAlbumPicker: View {
 
     private func cercaEdizioni(artista: String, titolo: String) {
         ricercaMB?.cancel()
-        edizioni = []; edizione = nil; aggiornaSpunte()
+        edizioni = []; edizione = nil; aggiornaSpunte(); riprovaMB = nil
         msgMB = "Cerco le edizioni su MusicBrainz…"
         ricercaMB = Task {
             do {
@@ -565,7 +579,8 @@ struct WebAlbumPicker: View {
                 msgMB = r.isEmpty ? "Nessuna edizione trovata su MusicBrainz." : "Scegli la tua edizione (facoltativo):"
             } catch {
                 guard !Task.isCancelled else { return }
-                msgMB = "MusicBrainz non risponde (è spesso occupato): riprova tra qualche secondo."
+                msgMB = "MusicBrainz non risponde (è spesso occupato)."
+                riprovaMB = (artista, titolo)
             }
         }
     }
