@@ -217,7 +217,7 @@ body.wide .list .nw{white-space:nowrap}
   body.wide #app > .band{flex:none}
   body.wide main.wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding-bottom:14px}
   body.wide #tab-dischi{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-  body.wide #tab-dischi > .toolbar,body.wide #tab-dischi > .filters,body.wide #tab-dischi > .totali{flex:none}
+  body.wide #tab-dischi > .toolbar,body.wide #tab-dischi > .filters{flex:none}
   body.wide #dischi-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
   body.wide .version{display:none}
 }
@@ -273,10 +273,20 @@ body.wide .list .nw{white-space:nowrap}
 /* Parole dei titoli che non vanno mai spezzate */
 .list th .intera{white-space:nowrap;hyphens:none;-webkit-hyphens:none;overflow-wrap:normal}
 
-/* ---------- Prezzo collezione (totali delle righe filtrate) ---------- */
-.totali{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 20px}
-.totale{flex:0 1 230px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:var(--panel);border-radius:var(--radius)}
-.totale .t-tit{font-size:13px;font-weight:600;white-space:nowrap;line-height:1.25;color:var(--red-ink)}
-.totale .t-tit b{font-size:15px}
-.totale .t-val{font-size:18px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-@media(max-width:600px){.totale{flex:1 1 100%}}
+/* ---------- Prezzo collezione: di fianco ai filtri ---------- */
+@media(min-width:601px){.filters label{flex:1 1 112px;max-width:190px;min-width:0}}
+.totali{display:flex;flex-direction:column;gap:4px;flex:none}
+.totali .t-head{font-size:15px;font-weight:600;color:var(--red-ink)}
+.totali .t-row{display:flex;gap:8px}
+.totale{display:flex;flex-direction:column;gap:5px;min-width:0}
+.totale .t-nome{font-size:13px;font-weight:600;color:var(--red-ink)}
+.totale .t-val{display:flex;align-items:center;justify-content:flex-end;min-width:98px;min-height:36px;padding:5px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.filters .f-side{display:flex;flex-direction:column;align-items:flex-end;margin-left:auto;min-width:17ch}
+.filters .f-side .link{min-height:0;padding:0}
+.filters .f-side #f-count{margin-left:0}
+@media(max-width:600px){
+  .totali,.totali .t-row{flex:1 1 100%}
+  .totale{flex:1 1 0}
+  .totale .t-val{min-width:0}
+  .filters .f-side{margin-left:0;align-items:flex-start}
+}
