@@ -193,15 +193,15 @@ struct TotaliCollezione: View {
 
     var body: some View {
         let caselle = [("Acquistato", somma(\.prezzo)), ("Amazon", somma(\.prezzoAmazon)), ("Discogs", somma(\.prezzoDiscogs))]
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Prezzo collezione")
+        let gruppo = VStack(alignment: .center, spacing: 4) {
+            Text("Prezzo collezione")               // centrato sopra le tre caselle
                 .font(.headline)
                 .foregroundStyle(Color.vinile)
             HStack(spacing: 8) {
                 ForEach(caselle, id: \.0) { c in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(c.0)
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.vinile)
                         Text(Fmt.prezzo(c.1))
                             .font(.callout.weight(.semibold).monospacedDigit())
@@ -213,10 +213,15 @@ struct TotaliCollezione: View {
                             .background(.background, in: RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
                     }
-                    .frame(maxWidth: compatto ? .infinity : 130)
+                    .frame(width: compatto ? nil : 130)
+                    .frame(maxWidth: compatto ? .infinity : nil)
                 }
-                if !compatto { Spacer(minLength: 0) }
             }
+        }
+        // In fondo a destra (su iPhone a tutta larghezza)
+        HStack(spacing: 0) {
+            if !compatto { Spacer(minLength: 0) }
+            gruppo
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
