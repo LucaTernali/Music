@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 // "Dal web": copertina da iTunes / Apple Music e dati dell'edizione da MusicBrainz
 // (etichetta, N. catalogo, anno, formato). Entrambi gratuiti e senza chiave.
@@ -112,9 +113,11 @@ struct MBEdizione: Decodable, Identifiable, Hashable {
     let labelInfo: [InfoEtichetta]?
     let media: [Supporto]?
     let releaseGroup: Gruppo?
+    let barcode: String?
+    let asin: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, date, country, status, media
+        case id, title, date, country, status, media, barcode, asin
         case artistCredit = "artist-credit", labelInfo = "label-info", releaseGroup = "release-group"
     }
 
@@ -178,10 +181,36 @@ enum MusicBrainz {
     }
 }
 
+// MARK: Discogs (tramite la funzione "discogs-prezzo" su Supabase, che custodisce la chiave)
+
+struct DiscogsEsito: Decodable {
+    let prezzo: Int?
+    let condizioni: Int?
+    let url: String?
+    let messaggio: String?
+}
+
+enum Discogs {
+    private struct Richiesta: Encodable {
+        let mbid, artista, titolo, catno, barcode, formato: String
+    }
+    /// Media dei prezzi suggeriti da Discogs per l'edizione, senza centesimi.
+    static func prezzo(_ e: MBEdizione) async -> DiscogsEsito {
+        let r = Richiesta(mbid: e.id, artista: e.artistCredit?.first?.name ?? "", titolo: e.title,
+                          catno: e.catalogo, barcode: e.barcode ?? "", formato: e.formato)
+        do {
+            return try await supabase.functions.invoke("discogs-prezzo", options: FunctionInvokeOptions(body: r))
+        } catch {
+            return DiscogsEsito(prezzo: nil, condizioni: nil, url: nil, messaggio: "Discogs non risponde: riprova più tardi.")
+        }
+    }
+}
+
 // MARK: Campi compilabili
 
 enum CampoWeb: String, CaseIterable, Identifiable {
     case titolo = "Titolo", anno = "Anno", etichetta = "Etichetta", catalogo = "N. catalogo", formato = "Formato", genere = "Genere"
+    case prezzoDiscogs = "Prezzo stimato Discogs"
     var id: String { rawValue }
 
     func valore(in d: Disco) -> String {
@@ -192,6 +221,7 @@ enum CampoWeb: String, CaseIterable, Identifiable {
         case .catalogo: d.numeroCatalogo ?? ""
         case .formato: d.formato
         case .genere: d.genere ?? ""
+        case .prezzoDiscogs: d.prezzoDiscogs.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
         }
     }
 
@@ -203,6 +233,7 @@ enum CampoWeb: String, CaseIterable, Identifiable {
         case .catalogo: d.numeroCatalogo = v
         case .formato: d.formato = v
         case .genere: d.genere = v
+        case .prezzoDiscogs: d.prezzoDiscogs = Double(v)
         }
     }
 }
@@ -214,8 +245,8 @@ struct WebAlbumPicker: View {
     let nuovo: Bool
     /// Copertina scelta (JPEG)
     let onCover: (Data) -> Void
-    /// Campi da inserire nel disco
-    let onApply: ([CampoWeb: String]) -> Void
+    /// Campi da inserire nel disco e codice Amazon (ASIN) dell'edizione, se c'è
+    let onApply: ([CampoWeb: String], String?) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var album: [ItunesAlbum] = []
@@ -227,6 +258,8 @@ struct WebAlbumPicker: View {
     @State private var msgMB: String? = "Cerco le edizioni su MusicBrainz…"
     @State private var edizione: MBEdizione?
     @State private var ricercaMB: Task<Void, Never>?
+    @State private var discogs: [String: DiscogsEsito] = [:]
+    @State private var discogsInCorso: Set<String> = []
 
     @State private var spunte: [CampoWeb: Bool] = [:]
     @State private var copertinaEdizione = true
@@ -297,6 +330,7 @@ struct WebAlbumPicker: View {
                 Button {
                     edizione = edizione == e ? nil : e   // secondo tocco: deseleziona
                     aggiornaSpunte()
+                    if let ed = edizione { Task { await caricaDiscogs(ed) } }
                 } label: {
                     HStack(spacing: 10) {
                         AsyncImage(url: e.miniatura) { img in
@@ -328,13 +362,22 @@ struct WebAlbumPicker: View {
                 let ora = campo.valore(in: disco)
                 let uguale = ora == nuovoValore
                 Toggle(isOn: Binding(get: { spunte[campo] ?? false }, set: { spunte[campo] = $0 })) {
-                    Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)")
+                    Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)\(campo == .prezzoDiscogs ? " €" : "")")
+                        + Text(campo == .prezzoDiscogs ? "  (media di \(esitoDiscogs?.condizioni ?? 0) condizioni)" : "").foregroundColor(.secondary)
                         + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
                 }
                 .disabled(uguale)
                 #if os(macOS)
                 .toggleStyle(.checkbox)
                 #endif
+            }
+            if let e = edizione, discogsInCorso.contains(e.id) {
+                Text("Cerco il prezzo su Discogs…").font(.caption).foregroundStyle(.secondary)
+            } else if let esito = esitoDiscogs, esito.prezzo == nil {
+                Text("Prezzo Discogs: " + (esito.messaggio ?? "non disponibile.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let u = esitoDiscogs?.url.flatMap(URL.init(string:)) {
+                Link("Vedi l'edizione su Discogs", destination: u).font(.caption)
             }
             if edizione != nil && albumScelto == nil {
                 Toggle("Copertina: quella di questa edizione (se disponibile)", isOn: $copertinaEdizione)
@@ -369,7 +412,23 @@ struct WebAlbumPicker: View {
         v[.catalogo] = e?.catalogo
         v[.formato] = e?.formato
         v[.genere] = a?.primaryGenreName
+        v[.prezzoDiscogs] = esitoDiscogs?.prezzo.map(String.init)
         return v.filter { !$0.value.isEmpty }
+    }
+
+    private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
+
+    private func caricaDiscogs(_ e: MBEdizione) async {
+        guard discogs[e.id] == nil, !discogsInCorso.contains(e.id) else { return }
+        discogsInCorso.insert(e.id)
+        let esito = await Discogs.prezzo(e)
+        discogs[e.id] = esito
+        discogsInCorso.remove(e.id)
+        // Spunta il prezzo solo se il campo è vuoto (le altre spunte restano come le hai lasciate)
+        if edizione == e, let p = esito.prezzo, spunte[.prezzoDiscogs] == nil {
+            let ora = CampoWeb.prezzoDiscogs.valore(in: disco)
+            spunte[.prezzoDiscogs] = ora.isEmpty && ora != String(p)
+        }
     }
 
     /// Spuntati i campi vuoti (o che cambiano solo maiuscole/accenti); gli altri si spuntano per sovrascriverli.
@@ -432,7 +491,7 @@ struct WebAlbumPicker: View {
             if let jpg = try? await scaricaCopertina(e.copertina) { onCover(jpg) }
             applicando = false
         }
-        onApply(scelti)
+        onApply(scelti, edizione?.asin)
         dismiss()
     }
 }

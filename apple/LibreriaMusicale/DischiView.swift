@@ -245,6 +245,7 @@ struct DiscoEditView: View {
     @State private var newCover: Data?
     @State private var removeCover = false
     @State private var cercaWeb = false
+    @State private var asin: String?   // codice Amazon dell'edizione scelta "Dal web"
     @State private var busy = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -301,7 +302,12 @@ struct DiscoEditView: View {
                     TextField("Posizione (es. Scaffale A, ripiano 2)", text: $disco.posizione.orEmpty)
                     OptionalDatePicker(title: "Data acquisto", text: $disco.dataAcquisto)
                     TextField("Prezzo acquisto (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
-                    TextField("Prezzo riferimento Amazon (€)", value: $disco.prezzoAmazon, format: .number.precision(.fractionLength(0...2)))
+                    HStack {
+                        TextField("Prezzo riferimento Amazon (€)", value: $disco.prezzoAmazon, format: .number.precision(.fractionLength(0...2)))
+                        // Amazon non permette di leggere il prezzo: si apre la pagina e lo scrivi tu
+                        Link("Amazon ↗", destination: amazonURL)
+                            .help("Apre Amazon.it su questo disco: guarda il prezzo e scrivilo qui")
+                    }
                     TextField("Prezzo stimato Discogs (€)", value: $disco.prezzoDiscogs, format: .number.precision(.fractionLength(0...2)))
                     Picker("Comprato", selection: $disco.statoAcquisto) {
                         Text("—").tag(String?.none)
@@ -333,8 +339,9 @@ struct DiscoEditView: View {
                     newCover = jpg
                     photo = nil
                     removeCover = false
-                } onApply: { campi in
+                } onApply: { campi, codiceAmazon in
                     for (campo, valore) in campi { campo.imposta(valore, in: &disco) }
+                    if let codiceAmazon { asin = codiceAmazon }
                 }
             }
             .onChange(of: photo) { _, item in
@@ -349,6 +356,15 @@ struct DiscoEditView: View {
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 640)
         #endif
+    }
+
+    private var amazonURL: URL {
+        if let asin, !asin.isEmpty, let u = URL(string: "https://www.amazon.it/dp/\(asin)") { return u }
+        let parola = [Formato.lp.rawValue: "vinile", Formato.sette.rawValue: "vinile 7", Formato.dodici.rawValue: "vinile",
+                      Formato.cd.rawValue: "cd", Formato.cassetta.rawValue: "musicassetta"][disco.formato] ?? ""
+        var c = URLComponents(string: "https://www.amazon.it/s")!
+        c.queryItems = [.init(name: "k", value: [disco.artista, disco.titolo, parola].filter { !$0.isEmpty }.joined(separator: " "))]
+        return c.url!
     }
 
     private func save() async {
