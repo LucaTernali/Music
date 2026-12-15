@@ -323,7 +323,8 @@ function renderDischi() {
   const attivi = FILTRI.some((id) => $(id).value) || q;
   // Il pulsante resta sempre al suo posto (solo invisibile), così i filtri non si spostano
   $('#f-reset').style.visibility = FILTRI.some((id) => $(id).value) ? 'visible' : 'hidden';
-  $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi` : '';
+  $('#f-count').textContent = attivi ? `${list.length} di ${dischi.length} dischi`
+    : `${dischi.length} ${dischi.length === 1 ? 'disco' : 'dischi'} in totale`;
   $('#n-dischi').textContent = dischi.length || '';
   // Totali dei prezzi delle righe mostrate (rispettano filtri e ricerca)
   const euro = (n) => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
