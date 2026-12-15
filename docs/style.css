@@ -244,8 +244,8 @@ body.wide .list .nw{white-space:nowrap}
   body.wide .list th:nth-child(13){width:8%}  /* Prezzo Amazon */
   body.wide .list th:nth-child(14){width:8%}  /* Prezzo Discogs */
   body.wide .list th:nth-child(15){width:7%}  /* Note */
-  body.wide .list th:nth-child(16){width:6%}  /* Posizione */
-  body.wide .list th:nth-child(17){width:5%}  /* N. catalogo */
+  body.wide .list th:nth-child(16){width:5%}  /* N. catalogo */
+  body.wide .list th:nth-child(17){width:6%}  /* Posizione */
   body.wide .list td{overflow:hidden}
   body.wide .list th{overflow-wrap:break-word}
   body.wide .list .c-art,body.wide .list .c-alb,body.wide .list .c-note{min-width:0;max-width:none}

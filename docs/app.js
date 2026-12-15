@@ -135,8 +135,8 @@ const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
-  ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'], ['posizione', 'Posizione'],
-  ['numero_catalogo', 'N. catalogo'], ['file_copertina', 'File copertina'],
+  ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'],
+  ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'], ['file_copertina', 'File copertina'],
 ];
 const COLONNE_CONCERTI = [
   ['artista', 'Artista'], ['data', 'Data'], ['ora', 'Ora'], ['luogo', 'Luogo'], ['citta', 'Città'],
@@ -354,8 +354,8 @@ function renderDischi() {
       <td class="num nw">${esc(fmtPrezzo(d.prezzo_amazon))}</td>
       <td class="num nw">${esc(fmtPrezzo(d.prezzo_discogs))}</td>
       <td class="c-note">${esc(d.note ?? '')}</td>
-      <td>${esc(d.posizione ?? '')}</td>
       <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
+      <td>${esc(d.posizione ?? '')}</td>
     </tr>`).join('') || `<tr class="empty-row"><td colspan="17">${esc(vuoto)}</td></tr>`;
   $('#dischi-list').hidden = vista !== 'elenco';
   $('#dischi-grid').hidden = vista !== 'griglia';
