@@ -35,6 +35,10 @@ alter table public.dischi add column if not exists stato_acquisto text
 alter table public.dischi add column if not exists stato text not null default 'Acquistato'
   check (stato in ('Acquistato','Desiderato','Osservato'));
 
+-- Prezzi di riferimento (inseriti a mano): Amazon e stima Discogs
+alter table public.dischi add column if not exists prezzo_amazon numeric(10,2) check (prezzo_amazon >= 0);
+alter table public.dischi add column if not exists prezzo_discogs numeric(10,2) check (prezzo_discogs >= 0);
+
 create index if not exists dischi_user_idx    on public.dischi (user_id);
 create index if not exists dischi_artista_idx on public.dischi (user_id, artista);
 

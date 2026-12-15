@@ -117,7 +117,8 @@ mostraTema();
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
-  ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo'], ['note', 'Note'], ['posizione', 'Posizione'],
+  ['data_acquisto', 'Data acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
+  ['prezzo_discogs', 'Prezzo stimato Discogs'], ['prezzo', 'Prezzo acquisto'], ['note', 'Note'], ['posizione', 'Posizione'],
   ['numero_catalogo', 'N. catalogo'], ['file_copertina', 'File copertina'],
 ];
 const COLONNE_CONCERTI = [
@@ -326,11 +327,13 @@ function renderDischi() {
       <td>${esc(d.stato_acquisto ?? '')}</td>
       <td>${esc(d.condizioni ?? '')}</td>
       <td class="nw">${esc(fmtData(d.data_acquisto))}</td>
+      <td class="num nw">${esc(fmtPrezzo(d.prezzo_amazon))}</td>
+      <td class="num nw">${esc(fmtPrezzo(d.prezzo_discogs))}</td>
       <td class="num nw">${esc(fmtPrezzo(d.prezzo))}</td>
       <td class="c-note">${esc(d.note ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
-      <td class="dim nw">${esc(d.numero_catalogo ?? '')}</td>
-    </tr>`).join('') || `<tr class="empty-row"><td colspan="15">${esc(vuoto)}</td></tr>`;
+      <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
+    </tr>`).join('') || `<tr class="empty-row"><td colspan="17">${esc(vuoto)}</td></tr>`;
   $('#dischi-list').hidden = vista !== 'elenco';
   $('#dischi-grid').hidden = vista !== 'griglia';
   // L'elenco usa tutta la larghezza della finestra (solo nella scheda Dischi)
@@ -402,7 +405,8 @@ function viewDisco(d) {
   ].join('');
   const campi = [
     ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
-    ['Prezzo pagato', fmtPrezzo(d.prezzo)], ['Acquistato il', fmtData(d.data_acquisto)], ['Comprato', d.stato_acquisto],
+    ['Acquistato il', fmtData(d.data_acquisto)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)],
+    ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)], ['Prezzo acquisto', fmtPrezzo(d.prezzo)], ['Comprato', d.stato_acquisto],
   ].filter(([, v]) => v);
   $('#view-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
   $('#view-note-box').hidden = !d.note;

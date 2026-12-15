@@ -291,8 +291,10 @@ struct DiscoEditView: View {
                         ForEach(Condizioni.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
                     }
                     TextField("Posizione (es. Scaffale A, ripiano 2)", text: $disco.posizione.orEmpty)
-                    TextField("Prezzo pagato (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
                     OptionalDatePicker(title: "Data acquisto", text: $disco.dataAcquisto)
+                    TextField("Prezzo riferimento Amazon (€)", value: $disco.prezzoAmazon, format: .number.precision(.fractionLength(0...2)))
+                    TextField("Prezzo stimato Discogs (€)", value: $disco.prezzoDiscogs, format: .number.precision(.fractionLength(0...2)))
+                    TextField("Prezzo acquisto (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
                     Picker("Comprato", selection: $disco.statoAcquisto) {
                         Text("—").tag(String?.none)
                         ForEach(StatoAcquisto.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
