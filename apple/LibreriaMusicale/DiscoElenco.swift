@@ -199,7 +199,7 @@ struct TotaliCollezione: View {
                 .foregroundStyle(Color.vinile)
             HStack(spacing: 8) {
                 ForEach(caselle, id: \.0) { c in
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .center, spacing: 3) {   // scritta centrata sulla casella
                         Text(c.0)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.vinile)

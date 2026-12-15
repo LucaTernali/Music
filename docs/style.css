@@ -296,3 +296,4 @@ body.wide .list .nw{white-space:nowrap}
 .totale .t-nome{font-size:15px}
 .filters .f-side{margin-left:0;align-items:flex-start}
 @media(max-width:600px){.totali{margin-left:0}}
+.totale .t-nome{text-align:center}
