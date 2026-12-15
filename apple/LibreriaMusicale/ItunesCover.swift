@@ -1,5 +1,6 @@
 import SwiftUI
 import Supabase
+import AuthenticationServices
 
 // "Dal web": copertina da iTunes / Apple Music e dati dell'edizione da MusicBrainz
 // (etichetta, N. catalogo, anno, formato). Entrambi gratuiti e senza chiave.
@@ -271,6 +272,8 @@ struct WebAlbumPicker: View {
     @State private var discogs: [String: DiscogsEsito] = [:]
     @State private var discogsInCorso: Set<String> = []
     @State private var chiave = ""
+    @State private var collegando = false
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var salvandoChiave = false
 
     @State private var spunte: [CampoWeb: Bool] = [:]
@@ -433,24 +436,70 @@ struct WebAlbumPicker: View {
     private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
 
     /// La prima volta (o se Discogs la rifiuta) chiede la chiave personale Discogs.
+    /// La prima volta (o se Discogs rifiuta l'accesso) propone "Collega il tuo account Discogs".
     private func chiaveDiscogs(_ esito: DiscogsEsito) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Prezzo Discogs:").bold()
                 + Text(" " + (esito.errore == "manca_chiave"
-                              ? "serve la tua chiave personale Discogs (te la chiedo solo questa volta)." : (esito.messaggio ?? "")))
-            Text("1. Su [Discogs → Settings → Developers](https://www.discogs.com/settings/developers) premi **Generate new token** e copia la chiave.")
-            Text("2. In [Seller Settings](https://www.discogs.com/settings/seller) scegli la valuta **EUR** e salva (non devi mettere in vendita nulla).")
-            HStack {
-                SecureField("Incolla qui la chiave Discogs", text: $chiave)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await salvaChiave() } }
-                Button(salvandoChiave ? "Salvo…" : "Salva chiave") { Task { await salvaChiave() } }
-                    .disabled(chiave.trimmingCharacters(in: .whitespaces).isEmpty || salvandoChiave)
+                              ? "collega il tuo account Discogs (solo la prima volta)." : (esito.messaggio ?? "")))
+            Button(collegando ? "Apro Discogs…" : "Collega il tuo account Discogs") { Task { await collegaDiscogs() } }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.vinile)
+                .disabled(collegando)
+            Text("Si apre Discogs: accedi con il tuo account (la password la vede solo Discogs) e premi **Authorize**. Poi, se non l'hai già fatto, in [Seller Settings](https://www.discogs.com/settings/seller) scegli la valuta **EUR**: senza, Discogs non dà i prezzi suggeriti (non devi vendere nulla).")
+                .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Oppure usa una chiave personale Discogs") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Su [Settings → Developers](https://www.discogs.com/settings/developers) premi **Generate new token**, copia la chiave e incollala qui.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        SecureField("Incolla qui la chiave Discogs", text: $chiave)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { Task { await salvaChiave() } }
+                        Button(salvandoChiave ? "Salvo…" : "Salva chiave") { Task { await salvaChiave() } }
+                            .disabled(chiave.trimmingCharacters(in: .whitespaces).isEmpty || salvandoChiave)
+                    }
+                }
+                .padding(.top, 4)
             }
+            .font(.caption)
         }
         .font(.callout)
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
+    }
+
+    /// "Collega Discogs": accesso ufficiale su discogs.com (OAuth) in una finestra di sistema;
+    /// al ritorno (libreriamusicale://discogs?…) ricalcola il prezzo.
+    private func collegaDiscogs() async {
+        collegando = true; defer { collegando = false }
+        struct Inizia: Encodable { let azione = "inizia"; let ritorno = "libreriamusicale://discogs" }
+        struct Risposta: Decodable { let url: String?; let messaggio: String? }
+        do {
+            let r: Risposta = try await supabase.functions.invoke("discogs-collega", options: FunctionInvokeOptions(body: Inizia()))
+            guard let s = r.url, let url = URL(string: s) else {
+                avvisoDiscogs(r.messaggio ?? "Discogs non risponde: riprova tra poco."); return
+            }
+            let ritorno = try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "libreriamusicale")
+            let esito = URLComponents(url: ritorno, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "discogs" }?.value
+            guard esito == "ok" else {
+                avvisoDiscogs(esito == "annullato" ? "Collegamento a Discogs annullato." : "Collegamento a Discogs non riuscito: riprova.")
+                return
+            }
+            discogs = discogs.filter { $0.value.prezzo != nil }   // ricalcola subito il prezzo
+            if let e = edizione { await caricaDiscogs(e) }
+        } catch {
+            // Finestra chiusa senza completare: nessun messaggio
+            if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                avvisoDiscogs("Collegamento a Discogs non riuscito: riprova.")
+            }
+        }
+    }
+
+    private func avvisoDiscogs(_ testo: String) {
+        guard let e = edizione else { return }
+        // "chiave_non_valida" mostra il messaggio e lascia il pulsante per riprovare
+        discogs[e.id] = DiscogsEsito(prezzo: nil, condizioni: nil, url: nil, messaggio: testo, errore: "chiave_non_valida")
     }
 
     private func salvaChiave() async {
