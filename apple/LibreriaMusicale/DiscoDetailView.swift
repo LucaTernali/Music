@@ -60,7 +60,7 @@ struct DiscoDetailView: View {
             }
             if let note = d.note, !note.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Note").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("Luogo acquisto").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(note).textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

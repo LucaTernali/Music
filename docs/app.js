@@ -135,7 +135,7 @@ const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
   ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
-  ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Note'], ['posizione', 'Posizione'],
+  ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'], ['posizione', 'Posizione'],
   ['numero_catalogo', 'N. catalogo'], ['file_copertina', 'File copertina'],
 ];
 const COLONNE_CONCERTI = [

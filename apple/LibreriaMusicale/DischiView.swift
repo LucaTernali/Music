@@ -314,8 +314,8 @@ struct DiscoEditView: View {
                         ForEach(StatoAcquisto.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
                     }
                 }
-                Section("Note") {
-                    TextField("Note", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)
+                Section("Luogo acquisto") {
+                    TextField("Es. negozio, mercatino, Discogs, regalo…", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)
                 }
                 if let error { Text(error).foregroundStyle(Color.vinile) }
                 if disco.id != nil {

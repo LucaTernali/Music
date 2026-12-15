@@ -47,7 +47,7 @@ struct DiscoTabella: View {
         Colonna(titolo: "Prezzo acquisto", larghezza: 110, destra: true) { Fmt.prezzo($0.prezzo) },
         Colonna(titolo: "Prezzo\nRiferimento\nAmazon", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoAmazon) },
         Colonna(titolo: "Prezzo\nStimato\nDiscogs", larghezza: 120, destra: true) { Fmt.prezzo($0.prezzoDiscogs) },
-        Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.note ?? "" },
+        Colonna(titolo: "Luogo\nAcquisto", larghezza: 260, nota: true) { $0.note ?? "" },
         Colonna(titolo: "Posizione", larghezza: 170) { $0.posizione ?? "" },
         Colonna(titolo: "N. catalogo", larghezza: 120) { $0.numeroCatalogo ?? "" },
     ]
