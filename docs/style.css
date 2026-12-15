@@ -263,3 +263,4 @@ body.wide .list .nw{white-space:nowrap}
 .filters select{min-height:36px;padding:5px 10px}
 /* su telefono restano a 16px, altrimenti iPhone ingrandisce la pagina toccandoli */
 @media(max-width:600px){.filters select,.filters select option{font-size:16px}}
+.list th.c-note{color:var(--red-ink)}
