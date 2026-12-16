@@ -439,7 +439,8 @@ function viewDisco(d) {
   $('#view-annot-box').hidden = !d.annotazioni;
   $('#view-annot').textContent = d.annotazioni ?? '';
   $('#view-tracce-box').hidden = !d.tracce?.length;
-  $('#view-tracce').innerHTML = d.tracce?.length ? tabellaTracce(d.tracce) : '';
+  $('#view-tracce').innerHTML = d.tracce?.length ? tabellaTracce(d.tracce, true) : '';
+  $('#servizio').value = servizioScelto();
   const dlg = $('#dlg-view');
   dlg.showModal();
   dlg.scrollTop = 0; // parte dall'alto (copertina), anche su telefono
@@ -613,9 +614,60 @@ async function caricaTracce() {
   web.tracce[chiave] = tr.length ? { stato: 'ok', tracce: tr, fonte } : { stato: 'no' };
   if ((web.edizione ? `mb:${web.edizione.id}` : web.album ? `it:${web.album.collectionId}` : null) === chiave) mostraDati(false);
 }
-const tabellaTracce = (tr) => `<table class="tracce"><thead><tr><th>N.</th><th>Titolo</th><th class="num">Durata</th></tr></thead><tbody>
-  ${tr.map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(t.titolo)}</td><td class="num">${esc(durataTesto(t.durata))}</td></tr>`).join('')}</tbody>
-  ${durataTotale(tr) ? `<tfoot><tr><td></td><td>Durata totale</td><td class="num">${esc(durataTesto(durataTotale(tr)))}</td></tr></tfoot>` : ''}</table>`;
+// Con "ascolta" ogni riga ha il pulsante ▶ che apre la canzone nel servizio di streaming scelto
+const tabellaTracce = (tr, ascolta = false) => `<table class="tracce"><thead><tr>${ascolta ? '<th class="play"></th>' : ''}<th>N.</th><th>Titolo</th><th class="num">Durata</th></tr></thead><tbody>
+  ${tr.map((t, i) => `<tr>${ascolta ? `<td class="play"><button type="button" class="play-traccia" data-i="${i}" title="Ascolta “${esc(t.titolo)}”" aria-label="Ascolta ${esc(t.titolo)}">▶</button></td>` : ''}<td>${esc(t.n)}</td><td>${esc(t.titolo)}</td><td class="num">${esc(durataTesto(t.durata))}</td></tr>`).join('')}</tbody>
+  ${durataTotale(tr) ? `<tfoot><tr>${ascolta ? '<td></td>' : ''}<td></td><td>Durata totale</td><td class="num">${esc(durataTesto(durataTotale(tr)))}</td></tr></tfoot>` : ''}</table>`;
+
+// ---------- Ascolta: apre album o canzone nel servizio di streaming preferito ----------
+// Apple Music: album o canzone esatti (cercati con iTunes); gli altri: pagina di ricerca del servizio.
+const SERVIZI = {
+  spotify: { nome: 'Spotify', url: (q) => `https://open.spotify.com/search/${encodeURIComponent(q)}` },
+  apple: { nome: 'Apple Music', url: (q) => `https://music.apple.com/it/search?term=${encodeURIComponent(q)}` },
+  youtube: { nome: 'YouTube Music', url: (q) => `https://music.youtube.com/search?q=${encodeURIComponent(q)}` },
+  tidal: { nome: 'Tidal', url: (q) => `https://listen.tidal.com/search?q=${encodeURIComponent(q)}` },
+  qobuz: { nome: 'Qobuz', url: (q) => `https://play.qobuz.com/search?q=${encodeURIComponent(q)}` },
+  amazon: { nome: 'Amazon Music', url: (q) => `https://music.amazon.it/search/${encodeURIComponent(q)}` },
+};
+const servizioScelto = () => (SERVIZI[localStorage.getItem('streaming')] ? localStorage.getItem('streaming') : 'spotify');
+$('#servizio').innerHTML = Object.entries(SERVIZI).map(([k, s]) => `<option value="${k}">${esc(s.nome)}</option>`).join('');
+$('#servizio').value = servizioScelto();
+$('#servizio').addEventListener('change', (e) => localStorage.setItem('streaming', e.target.value));
+
+// Link esatto di Apple Music dall'archivio iTunes (album o canzone), null se non lo trova
+async function linkAppleMusic(artista, album, canzone) {
+  const a = normTxt(artista), t = normTxt(canzone || album);
+  const tipo = canzone ? 'song' : 'album';
+  for (const paese of ['it', 'us']) {
+    const r = await fetch(`https://itunes.apple.com/search?entity=${tipo}&limit=25&country=${paese}&term=${encodeURIComponent(`${artista} ${canzone || album}`)}`);
+    if (!r.ok) continue;
+    const ris = (await r.json()).results ?? [];
+    const nome = (x) => normTxt(canzone ? x.trackName : titoloPulito(x.collectionName));
+    const punti = (x) => (normTxt(x.artistName).includes(a) ? 2 : 0) + (nome(x) === t ? 3 : nome(x).includes(t) ? 1 : 0)
+      + (canzone && album && normTxt(titoloPulito(x.collectionName)) === normTxt(album) ? 1 : 0);
+    const migliore = ris.map((x) => [x, punti(x)]).filter(([, p]) => p >= 4).sort((p, q) => q[1] - p[1])[0]?.[0];
+    if (migliore) return canzone ? migliore.trackViewUrl : migliore.collectionViewUrl;
+  }
+  return null;
+}
+
+async function ascolta(d, traccia) {
+  const k = servizioScelto(), s = SERVIZI[k];
+  const titolo = titoloPulito(d.titolo) || d.titolo;
+  const q = traccia ? `${d.artista} ${traccia.titolo}` : `${d.artista} ${titolo}`;
+  if (k !== 'apple') return window.open(s.url(q), '_blank', 'noopener');
+  // Apple Music: la finestra si apre subito (altrimenti Safari la blocca), l'indirizzo arriva dopo la ricerca
+  const w = window.open('', '_blank');
+  let url = null;
+  try { url = await linkAppleMusic(d.artista, titolo, traccia?.titolo); } catch { /* uso la ricerca */ }
+  url = url || s.url(q);
+  if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener');
+}
+$('#ascolta-album').addEventListener('click', () => viewing && ascolta(viewing));
+$('#view-tracce').addEventListener('click', (e) => {
+  const b = e.target.closest('.play-traccia');
+  if (b && viewing?.tracce) ascolta(viewing, viewing.tracce[+b.dataset.i]);
+});
 const mbCatalogo = (r) => [...new Set((r['label-info'] ?? []).map((l) => l['catalog-number']).filter((c) => c && c !== '[none]'))].join(' / ');
 
 async function mostraEdizioni(artista, titolo) {

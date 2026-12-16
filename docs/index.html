@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.15-24">
+<link rel="stylesheet" href="style.css?v=2026.12.16-1">
 </head>
 <body>
 
@@ -130,7 +130,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.15-24</p>
+  <p class="version">Versione 2026.12.16-1</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -143,6 +143,10 @@
         <h2 id="view-titolo"></h2>
         <p class="view-sub" id="view-sub"></p>
         <div class="tags" id="view-tags"></div>
+        <div class="ascolta">
+          <button type="button" class="primary" id="ascolta-album">▶ Ascolta</button>
+          <label class="ascolta-su">su <select id="servizio" aria-label="Servizio di streaming"></select></label>
+        </div>
         <dl class="view-dl" id="view-dl"></dl>
       </div>
     </div>
@@ -271,6 +275,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.15-24"></script>
+<script type="module" src="app.js?v=2026.12.16-1"></script>
 </body>
 </html>

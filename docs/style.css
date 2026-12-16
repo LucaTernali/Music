@@ -360,3 +360,13 @@ table.tracce tfoot td{font-weight:600;border-bottom:0}
 .web-tracce table.tracce{max-width:520px}
 .campo-aiuto{font-weight:400;font-size:13px}
 .tracce-testo{font-variant-numeric:tabular-nums}
+
+/* ---------- Ascolta (streaming) ---------- */
+.ascolta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px}
+.ascolta #ascolta-album{min-height:38px;padding:6px 14px}
+.ascolta-su{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);font-weight:400}
+.ascolta-su select{width:auto;min-height:38px;padding:6px 10px;font-size:14.5px}
+table.tracce td.play,table.tracce th.play{width:2.4em;padding-right:0;color:inherit}
+table.tracce td.play + td,table.tracce th.play + th{width:3.5em;color:var(--muted);white-space:nowrap}
+.play-traccia{min-height:0;width:28px;height:28px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--red-ink);font-size:11px;line-height:1;cursor:pointer}
+.play-traccia:hover{background:var(--red-ink);color:#fff;border-color:var(--red-ink)}
