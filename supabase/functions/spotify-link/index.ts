@@ -44,8 +44,12 @@ const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
   .replace(/[^a-z0-9]+/g, ' ').trim();
 
 async function cerca(token: string, q: string, tipo: 'album' | 'track') {
-  const p = new URLSearchParams({ q, type: tipo, market: 'IT', limit: '20' });
-  const r = await fetch(`https://api.spotify.com/v1/search?${p}`, { headers: { Authorization: `Bearer ${token}` } });
+  const p = new URLSearchParams({ q, type: tipo, market: 'IT', limit: '10' });
+  let r = await fetch(`https://api.spotify.com/v1/search?${p}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (r.status === 400) { // Spotify ha ridotto il massimo per le app in sviluppo: riprovo con il valore predefinito
+    p.delete('limit');
+    r = await fetch(`https://api.spotify.com/v1/search?${p}`, { headers: { Authorization: `Bearer ${token}` } });
+  }
   if (r.status === 401) { gettone = null; throw new Error('chiavi_non_valide 401'); }
   if (!r.ok) throw new Error(`Spotify ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
@@ -73,7 +77,7 @@ async function trovaAlbum(token: string, artista: string, album: string) {
 // Tracce dell'album su Spotify (anche oltre 50)
 async function tracceAlbum(token: string, id: string) {
   const tutte: any[] = [];
-  let path: string | null = `/albums/${id}/tracks?limit=50&market=IT`;
+  let path: string | null = `/albums/${id}/tracks?limit=20&market=IT`;
   while (path && tutte.length < 300) {
     const r = await api(token, path);
     if (!r.ok) break;
