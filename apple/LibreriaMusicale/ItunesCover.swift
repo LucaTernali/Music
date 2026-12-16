@@ -966,7 +966,15 @@ final class SpotifyConto {
             struct Esito: Decodable { let ok: Bool?; let dispositivo: String?; let errore: String?; let messaggio: String? }
             let corpo = l?.album.map { Riproduci(uri: $0.uri, traccia: tr?.uri) } ?? Riproduci(uri: tr!.uri, traccia: nil)
             let e: Esito? = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(body: corpo))
-            if e?.ok == true { messaggio = "▶ In riproduzione" + (e?.dispositivo.map { " su \($0)" } ?? ""); return }
+            if e?.ok == true {
+                messaggio = "▶ In riproduzione" + (e?.dispositivo.map { " su \($0)" } ?? "")
+                // Mostra anche l'album nell'app Spotify, con la traccia in riproduzione evidenziata
+                if let v = l?.album ?? tr, let app = URL(string: v.uri) {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    openURL(app)
+                }
+                return
+            }
             if e?.errore == "non_collegato" { utente = nil }
             messaggio = e?.messaggio
         }

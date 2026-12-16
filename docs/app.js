@@ -724,7 +724,15 @@ async function ascoltaSpotify(d, traccia) {
   if ((L?.album || tr) && await statoSpotify().catch(() => null)) {
     const corpo = L?.album ? { azione: 'riproduci', uri: L.album.uri, traccia: tr?.uri } : { azione: 'riproduci', uri: tr.uri };
     const { data } = await sb.functions.invoke('spotify-link', { body: corpo }).catch(() => ({ data: null }));
-    if (data?.ok) { chiudi(); toast(`▶ In riproduzione${data.dispositivo ? ` su ${data.dispositivo}` : ''}`); mostraInfoAscolta(); return; }
+    if (data?.ok) {
+      chiudi();
+      toast(`▶ In riproduzione${data.dispositivo ? ` su ${data.dispositivo}` : ''}`);
+      mostraInfoAscolta();
+      // Mostra anche l'album nell'app Spotify: elenco delle tracce, con quella in riproduzione evidenziata
+      const pagina = L?.album ?? tr;
+      if (pagina?.uri) setTimeout(() => apriAppSpotify(pagina.uri, pagina.url), 300);
+      return;
+    }
     if (data?.errore === 'non_collegato') spotify.utente = null;
     if (data?.messaggio) toast(data.messaggio);
   }
