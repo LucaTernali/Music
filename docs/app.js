@@ -305,6 +305,18 @@ function fillSuggestions() {
   $('#generi').innerHTML = list(dischi.map((d) => d.genere));
 }
 
+// Pulsante ▶ sulla copertina (elenco) o sotto a destra (griglia): solo per i dischi con l'elenco delle tracce
+const pulsantePlay = (d) => (d.tracce?.length
+  ? `<span class="play-disco" role="button" tabindex="0" data-play="${esc(d.id)}" title="Ascolta" aria-label="Ascolta ${esc(d.titolo)}">▶</span>`
+  : '');
+function playDaElenco(e) {
+  const b = e.target.closest('.play-disco');
+  if (!b) return false;
+  e.preventDefault(); e.stopPropagation();
+  const d = dischi.find((x) => x.id === b.dataset.play);
+  if (d) ascolta(d);
+  return true;
+}
 function renderDischi() {
   const q = $('#q').value.trim().toLowerCase();
   refreshFilters();
@@ -342,7 +354,7 @@ function renderDischi() {
   const fmtData = (s) => (s ? parseDate(s).toLocaleDateString('it-IT') : '');
   $('#dischi-rows').innerHTML = list.map((d) => `
     <tr tabindex="0" data-id="${esc(d.id)}">
-      <td class="c-cover"><div class="cover">${coverHTML(d)}</div></td>
+      <td class="c-cover"><div class="cover-play"><div class="cover">${coverHTML(d)}</div>${pulsantePlay(d)}</div></td>
       <td class="c-art">${esc(d.artista)}</td>
       <td class="c-alb">${esc(d.titolo)}</td>
       <td class="nw">${esc(d.anno ?? '')}</td>
@@ -370,17 +382,27 @@ function renderDischi() {
     <button class="card" data-id="${esc(d.id)}">
       <div class="cover">${coverHTML(d)}</div>
       <div><div class="a">${esc(d.artista)}</div><div class="t">${esc(d.titolo)}${d.anno ? ' · ' + esc(d.anno) : ''}</div></div>
-      <div class="tags"><span class="tag fmt">${esc(d.formato)}</span>${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}</div>
+      <div class="tags"><span class="tag fmt">${esc(d.formato)}</span>${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}${pulsantePlay(d)}</div>
     </button>`).join('');
 
   fillSuggestions();
 }
 
+// ▶ nell'elenco e nella griglia: prepara il collegamento a Spotify al passaggio del mouse (o al tocco)
+for (const sel of ['#dischi-grid', '#dischi-rows']) {
+  $(sel).addEventListener('pointerover', (e) => {
+    const b = e.target.closest('.play-disco');
+    if (b && servizioScelto() === 'spotify') { const d = dischi.find((x) => x.id === b.dataset.play); if (d) linkSpotifyDisco(d); }
+  });
+  $(sel).addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.play-disco')) playDaElenco(e); }, true);
+}
 $('#dischi-grid').addEventListener('click', (e) => {
+  if (playDaElenco(e)) return;
   const card = e.target.closest('.card');
   if (card) viewDisco(dischi.find((d) => d.id === card.dataset.id));
 });
 $('#dischi-rows').addEventListener('click', (e) => {
+  if (playDaElenco(e)) return;
   const tr = e.target.closest('tr');
   if (tr) viewDisco(dischi.find((d) => d.id === tr.dataset.id));
 });
@@ -727,7 +749,8 @@ function apriAppSpotify(uri, url) {
 async function ascoltaSpotify(d, traccia) {
   const voce = linkSpotifyDisco(d);
   // Se la ricerca non è ancora pronta apro subito una finestra (altrimenti Safari la blocca): servirà solo per la ricerca
-  let w = voce.risultato === undefined ? window.open('', '_blank') : null;
+  // (con Spotify collegato non serve: la musica parte dall'account)
+  let w = voce.risultato === undefined && !spotify.utente ? window.open('', '_blank') : null;
   const chiudi = () => { if (w) { w.close(); w = null; } };
   const L = await voce.promessa;
   const i = traccia ? (d.tracce ?? []).indexOf(traccia) : -1;
@@ -754,7 +777,7 @@ async function ascoltaSpotify(d, traccia) {
   // 3) Non trovato: ricerca su Spotify
   const q = `${d.artista} ${traccia ? traccia.titolo : titoloPulito(d.titolo) || d.titolo}`;
   const url = SERVIZI.spotify.url(q);
-  if (w) w.location = url; else window.open(url, '_blank', 'noopener');
+  if (w) w.location = url; else if (!window.open(url, '_blank', 'noopener')) toast('Disco non trovato su Spotify.');
 }
 async function collegaSpotify() {
   const fin = window.open('about:blank', 'spotify', 'width=520,height=760');

@@ -384,3 +384,13 @@ table.tracce td.play + td,table.tracce th.play + th{width:3.5em;color:var(--mute
   .totale .t-val{min-width:86px}
   .streaming{width:136px}
 }
+/* ▶ Ascolta dall'elenco (accanto alla copertina) e dalla griglia (sotto a destra) */
+.play-disco{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;line-height:1;padding-left:2px;box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .12s}
+.play-disco:hover{transform:scale(1.1)}
+.play-disco:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.cover-play{display:flex;align-items:center;gap:8px}
+.list .c-cover{width:104px}
+body.wide .list .c-cover{width:94px}
+body.wide .list th:nth-child(1){width:94px}
+.card .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.card .tags .play-disco{margin-left:auto}

@@ -53,13 +53,15 @@ struct DiscoTabella: View {
         Colonna(titolo: "Note", larghezza: 260, nota: true) { $0.annotazioni ?? "" },
     ]
     private let larghezzaCopertina: CGFloat = 52
+    /// copertina + pulsante ▶ (per i dischi con le tracce)
+    private var larghezzaCella: CGFloat { larghezzaCopertina + 8 + PlayDisco.lato }
     #if os(macOS)
     private static let fontTitoli = Font.system(size: 16, weight: .semibold)
     #else
     private static let fontTitoli = Font.headline
     #endif
     private var larghezzaTotale: CGFloat {
-        larghezzaCopertina + colonne.reduce(0) { $0 + $1.larghezza } + 12 * CGFloat(colonne.count)
+        larghezzaCella + colonne.reduce(0) { $0 + $1.larghezza } + 12 * CGFloat(colonne.count)
     }
 
     var body: some View {
@@ -89,7 +91,7 @@ struct DiscoTabella: View {
 
     private var intestazione: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            Color.clear.frame(width: larghezzaCopertina, height: 1)
+            Color.clear.frame(width: larghezzaCella, height: 1)
             ForEach(colonne, id: \.titolo) { c in
                 Text(c.titolo)
                     .lineLimit(3)               // i titoli con "\n" vanno su più righe
@@ -112,8 +114,12 @@ struct DiscoTabella: View {
 
     private func riga(_ d: Disco) -> some View {
         HStack(spacing: 12) {
-            Cover(url: d.copertinaPath.flatMap { store.coverURLs[$0] }, seed: d.artista + d.titolo)
-                .frame(width: larghezzaCopertina)
+            HStack(spacing: 8) {
+                Cover(url: d.copertinaPath.flatMap { store.coverURLs[$0] }, seed: d.artista + d.titolo)
+                    .frame(width: larghezzaCopertina)
+                PlayDisco(disco: d)
+            }
+            .frame(width: larghezzaCella, alignment: .leading)
             ForEach(colonne.indices, id: \.self) { i in
                 let c = colonne[i]
                 Text(c.valore(d))
@@ -149,8 +155,11 @@ struct DiscoElencoCompatto: View {
 
     private func riga(_ d: Disco) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Cover(url: d.copertinaPath.flatMap { store.coverURLs[$0] }, seed: d.artista + d.titolo)
-                .frame(width: 64)
+            VStack(spacing: 6) {
+                Cover(url: d.copertinaPath.flatMap { store.coverURLs[$0] }, seed: d.artista + d.titolo)
+                    .frame(width: 64)
+                PlayDisco(disco: d)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.artista).font(.headline)
                 Text([d.titolo, d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · "))
@@ -239,5 +248,32 @@ struct TotaliCollezione: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+}
+
+/// Pulsante ▶ tondo per far partire il disco dall'elenco o dalla griglia (solo se ha l'elenco delle tracce).
+struct PlayDisco: View {
+    static let lato: CGFloat = 30
+    let disco: Disco
+    @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let t = disco.tracce, !t.isEmpty {
+            Button {
+                Task { await Streaming.apri(disco, traccia: nil, servizio: servizio, openURL: openURL) }
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(x: 1)
+                    .frame(width: Self.lato, height: Self.lato)
+                    .background(Color.vinile, in: Circle())
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+            }
+            .buttonStyle(.borderless)
+            .help("Ascolta su \((Streaming(rawValue: servizio) ?? .spotify).nome)")
+            .accessibilityLabel("Ascolta \(disco.titolo)")
+        }
     }
 }

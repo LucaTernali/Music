@@ -186,6 +186,8 @@ struct DiscoCard: View {
             HStack(spacing: 4) {
                 Tag(text: disco.formato, accent: true)
                 if let c = disco.condizioni { Tag(text: c) }
+                Spacer(minLength: 0)
+                PlayDisco(disco: disco)   // ▶ sotto a destra
             }
         }
         .contentShape(Rectangle())
