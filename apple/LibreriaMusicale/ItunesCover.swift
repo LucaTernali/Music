@@ -869,14 +869,10 @@ struct AscoltaDisco: View {
             Button {
                 Task { await ascolta(nil) }
             } label: {
-                Label("Ascolta", systemImage: "play.fill")
+                Label("Ascolta su \((Streaming(rawValue: servizio) ?? .spotify).nome)", systemImage: "play.fill")
             }
             .buttonStyle(.borderedProminent)
             .tint(Color.vinile)
-            Picker("su", selection: $servizio) {
-                ForEach(Streaming.allCases) { Text($0.nome).tag($0.rawValue) }
-            }
-            .fixedSize()
         }
     }
 
@@ -885,32 +881,17 @@ struct AscoltaDisco: View {
     }
 }
 
-/// Riga sotto "Ascolta" (solo Spotify): "Collega Spotify" oppure con chi è collegato, e l'ultimo messaggio.
+/// Sotto "▶ Ascolta" nella scheda del disco: l'ultimo messaggio di Spotify; prepara album e tracce prima del clic.
 struct SpotifyInfo: View {
     let disco: Disco
     @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
     @State private var conto = SpotifyConto.shared
-    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     var body: some View {
         if servizio == Streaming.spotify.rawValue {
-            VStack(alignment: .leading, spacing: 4) {
+            Group {
                 if let m = conto.messaggio {
                     Text(m).font(.callout).foregroundStyle(.secondary)
-                }
-                if let u = conto.utente {
-                    HStack(spacing: 6) {
-                        Text("Spotify collegato\(u == "collegato" ? "" : " (\(u))"): la musica parte dove Spotify è aperto.")
-                        Button("Scollega") { Task { await conto.scollega() } }.buttonStyle(.borderless)
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                } else if conto.caricato {
-                    HStack(spacing: 6) {
-                        Text("Per far partire la musica da qui:")
-                        Button("Collega Spotify") { Task { await conto.collega(webAuthenticationSession) } }.buttonStyle(.borderless)
-                        Text("(serve Premium)")
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .task(id: disco.id) {
@@ -919,6 +900,45 @@ struct SpotifyInfo: View {
                 _ = await conto.link(disco)   // pronto prima del clic
             }
         }
+    }
+}
+
+/// In alto, accanto a "Prezzo collezione": servizio di streaming scelto (ricordato) e "Collega Spotify".
+struct ServizioStreaming: View {
+    @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
+    @State private var conto = SpotifyConto.shared
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 4) {
+            Text("Ascolta su")
+                .font(.headline)
+                .foregroundStyle(Color.vinile)
+            if servizio == Streaming.spotify.rawValue {
+                Group {
+                    if conto.utente != nil {
+                        HStack(spacing: 4) {
+                            Text("● Collegato").foregroundStyle(.teal)
+                                .help("▶ fa partire la musica dove Spotify è aperto")
+                            Text("·").foregroundStyle(.secondary)
+                            Button("Scollega") { Task { await conto.scollega() } }.buttonStyle(.borderless)
+                        }
+                    } else if conto.caricato {
+                        Button("Collega Spotify") { Task { await conto.collega(webAuthenticationSession) } }
+                            .buttonStyle(.borderless)
+                            .help("Con Spotify Premium ▶ fa partire la musica direttamente")
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+            Picker("Ascolta su", selection: $servizio) {
+                ForEach(Streaming.allCases) { Text($0.nome).tag($0.rawValue) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .task { await conto.carica() }
     }
 }
 

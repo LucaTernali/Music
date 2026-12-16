@@ -222,15 +222,22 @@ struct TotaliCollezione: View {
                 }
             }
         }
-        // In fondo a destra (su iPhone a tutta larghezza)
-        HStack(spacing: 0) {
-            if !compatto { Spacer(minLength: 0) }
-            gruppo
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Prezzo collezione")
+        // "Ascolta su" a sinistra di "Prezzo collezione" (su iPhone uno sopra l'altro)
+        Group {
+            if compatto {
+                VStack(spacing: 8) { ServizioStreaming(); gruppo }
+            } else {
+                HStack(alignment: .bottom, spacing: 20) {
+                    Spacer(minLength: 0)
+                    ServizioStreaming()
+                    gruppo
+                }
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(.bar)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Prezzo collezione")
     }
 }
