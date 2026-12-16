@@ -741,10 +741,13 @@ struct WebAlbumPicker: View {
 
 struct TabellaTracce: View {
     let tracce: [Traccia]
+    /// Se c'è, ogni riga ha il pulsante ▶ per ascoltare la canzone
+    var onPlay: ((Traccia) -> Void)? = nil
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
             GridRow {
+                if onPlay != nil { Text("") }
                 Text("N.").foregroundStyle(.secondary)
                 Text("Titolo").foregroundStyle(.secondary)
                 Text("Durata").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
@@ -753,6 +756,13 @@ struct TabellaTracce: View {
             Divider()
             ForEach(Array(tracce.enumerated()), id: \.offset) { _, t in
                 GridRow {
+                    if let onPlay {
+                        Button { onPlay(t) } label: { Image(systemName: "play.circle.fill").imageScale(.large) }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(Color.vinile)
+                            .help("Ascolta “\(t.titolo)”")
+                            .accessibilityLabel("Ascolta \(t.titolo)")
+                    }
                     Text(t.n).foregroundStyle(.secondary).monospacedDigit()
                     Text(t.titolo).frame(maxWidth: .infinity, alignment: .leading)
                     Text(TracceTesto.durata(t.durata)).monospacedDigit()
@@ -762,11 +772,114 @@ struct TabellaTracce: View {
             if tot > 0 {
                 Divider()
                 GridRow {
+                    if onPlay != nil { Text("") }
                     Text("")
                     Text("Durata totale").bold()
                     Text(TracceTesto.durata(tot)).bold().monospacedDigit()
                 }
             }
         }
+    }
+}
+
+// MARK: Ascolta (streaming)
+
+/// Servizi di streaming: Apple Music apre l'album o la canzone esatti (cercati con iTunes),
+/// gli altri la pagina di ricerca del servizio.
+enum Streaming: String, CaseIterable, Identifiable {
+    case spotify, apple, youtube, tidal, qobuz, amazon
+    var id: String { rawValue }
+
+    var nome: String {
+        switch self {
+        case .spotify: "Spotify"
+        case .apple: "Apple Music"
+        case .youtube: "YouTube Music"
+        case .tidal: "Tidal"
+        case .qobuz: "Qobuz"
+        case .amazon: "Amazon Music"
+        }
+    }
+
+    func ricerca(_ q: String) -> URL? {
+        let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?/#"))) ?? q
+        switch self {
+        case .spotify: return URL(string: "https://open.spotify.com/search/\(e)")
+        case .apple: return URL(string: "https://music.apple.com/it/search?term=\(e)")
+        case .youtube: return URL(string: "https://music.youtube.com/search?q=\(e)")
+        case .tidal: return URL(string: "https://listen.tidal.com/search?q=\(e)")
+        case .qobuz: return URL(string: "https://play.qobuz.com/search?q=\(e)")
+        case .amazon: return URL(string: "https://music.amazon.it/search/\(e)")
+        }
+    }
+
+    /// Apre l'album (traccia nil) o una sua canzone nel servizio scelto
+    @MainActor
+    static func apri(_ d: Disco, traccia: Traccia?, servizio: String, openURL: OpenURLAction) async {
+        let s = Streaming(rawValue: servizio) ?? .spotify
+        if let u = await s.link(artista: d.artista, album: d.titolo, canzone: traccia?.titolo) { openURL(u) }
+    }
+
+    /// Indirizzo da aprire per l'album (traccia nil) o per una canzone del disco.
+    func link(artista: String, album: String, canzone: String?) async -> URL? {
+        let titolo = WebTesto.titoloPulito(album).isEmpty ? album : WebTesto.titoloPulito(album)
+        if self == .apple, let u = await Self.linkAppleMusic(artista: artista, album: titolo, canzone: canzone) { return u }
+        return ricerca("\(artista) \(canzone ?? titolo)")
+    }
+
+    private static func linkAppleMusic(artista: String, album: String, canzone: String?) async -> URL? {
+        struct Voce: Decodable {
+            let artistName: String?
+            let collectionName: String?
+            let trackName: String?
+            let collectionViewUrl: String?
+            let trackViewUrl: String?
+        }
+        struct Risposta: Decodable { let results: [Voce] }
+        let a = WebTesto.norm(artista), t = WebTesto.norm(canzone ?? album), al = WebTesto.norm(album)
+        for paese in ["it", "us"] {
+            var c = URLComponents(string: "https://itunes.apple.com/search")!
+            c.queryItems = [.init(name: "entity", value: canzone == nil ? "album" : "song"), .init(name: "limit", value: "25"),
+                            .init(name: "country", value: paese), .init(name: "term", value: "\(artista) \(canzone ?? album)")]
+            guard let r = try? await URLSession.shared.data(from: c.url!),
+                  let ris = try? JSONDecoder().decode(Risposta.self, from: r.0).results else { continue }
+            func punti(_ x: Voce) -> Int {
+                let nome = WebTesto.norm(canzone == nil ? WebTesto.titoloPulito(x.collectionName ?? "") : (x.trackName ?? ""))
+                var p = WebTesto.norm(x.artistName ?? "").contains(a) ? 2 : 0
+                p += nome == t ? 3 : (nome.contains(t) ? 1 : 0)
+                if canzone != nil, WebTesto.norm(WebTesto.titoloPulito(x.collectionName ?? "")) == al { p += 1 }
+                return p
+            }
+            let migliori = ris.filter { punti($0) >= 4 }.sorted { punti($0) > punti($1) }
+            if let m = migliori.first, let u = URL(string: (canzone == nil ? m.collectionViewUrl : m.trackViewUrl) ?? "") { return u }
+        }
+        return nil
+    }
+}
+
+/// Pulsante "▶ Ascolta" con la scelta del servizio (ricordata).
+struct AscoltaDisco: View {
+    let disco: Disco
+    @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                Task { await ascolta(nil) }
+            } label: {
+                Label("Ascolta", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.vinile)
+            Picker("su", selection: $servizio) {
+                ForEach(Streaming.allCases) { Text($0.nome).tag($0.rawValue) }
+            }
+            .fixedSize()
+        }
+    }
+
+    func ascolta(_ t: Traccia?) async {
+        await Streaming.apri(disco, traccia: t, servizio: servizio, openURL: openURL)
     }
 }

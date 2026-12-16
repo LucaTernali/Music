@@ -7,6 +7,8 @@ struct DiscoDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let discoID: UUID?
     @State private var editing: Disco?
+    @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
+    @Environment(\.openURL) private var openURL
 
     init(discoID: UUID?) { self.discoID = discoID }
 
@@ -81,7 +83,9 @@ struct DiscoDetailView: View {
             if let tr = d.tracce, !tr.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Tracce").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    TabellaTracce(tracce: tr)
+                    TabellaTracce(tracce: tr) { t in
+                        Task { await Streaming.apri(d, traccia: t, servizio: servizio, openURL: openURL) }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
@@ -108,7 +112,8 @@ struct DiscoDetailView: View {
                 if let c = d.condizioni { Tag(text: c) }
                 if let s = d.statoAcquisto { Tag(text: s) }
             }
-            .padding(.bottom, 6)
+            AscoltaDisco(disco: d)
+                .padding(.bottom, 6)
             Divider()
             let campi = [
                 Campo(nome: "Stato", valore: d.stato),
