@@ -824,7 +824,17 @@ enum Streaming: String, CaseIterable, Identifiable {
     func link(artista: String, album: String, canzone: String?) async -> URL? {
         let titolo = WebTesto.titoloPulito(album).isEmpty ? album : WebTesto.titoloPulito(album)
         if self == .apple, let u = await Self.linkAppleMusic(artista: artista, album: titolo, canzone: canzone) { return u }
+        if self == .spotify, let u = await Self.linkSpotify(artista: artista, album: titolo, brano: canzone) { return u }
         return ricerca("\(artista) \(canzone ?? titolo)")
+    }
+
+    /// Album o brano esatti su Spotify, dalla funzione "spotify-link" su Supabase (nil = uso la ricerca)
+    private static func linkSpotify(artista: String, album: String, brano: String?) async -> URL? {
+        struct Richiesta: Encodable { let artista, album, brano: String }
+        struct Risposta: Decodable { let url: String? }
+        let r: Risposta? = try? await supabase.functions.invoke(
+            "spotify-link", options: FunctionInvokeOptions(body: Richiesta(artista: artista, album: album, brano: brano ?? "")))
+        return r?.url.flatMap(URL.init(string:))
     }
 
     private static func linkAppleMusic(artista: String, album: String, canzone: String?) async -> URL? {

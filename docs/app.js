@@ -620,7 +620,8 @@ const tabellaTracce = (tr, ascolta = false) => `<table class="tracce"><thead><tr
   ${durataTotale(tr) ? `<tfoot><tr>${ascolta ? '<td></td>' : ''}<td></td><td>Durata totale</td><td class="num">${esc(durataTesto(durataTotale(tr)))}</td></tr></tfoot>` : ''}</table>`;
 
 // ---------- Ascolta: apre album o canzone nel servizio di streaming preferito ----------
-// Apple Music: album o canzone esatti (cercati con iTunes); gli altri: pagina di ricerca del servizio.
+// Apple Music: album o canzone esatti (cercati con iTunes); Spotify: esatti tramite la funzione
+// "spotify-link" su Supabase; gli altri: pagina di ricerca del servizio.
 const SERVIZI = {
   spotify: { nome: 'Spotify', url: (q) => `https://open.spotify.com/search/${encodeURIComponent(q)}` },
   apple: { nome: 'Apple Music', url: (q) => `https://music.apple.com/it/search?term=${encodeURIComponent(q)}` },
@@ -651,15 +652,26 @@ async function linkAppleMusic(artista, album, canzone) {
   return null;
 }
 
+// Link esatto di Spotify (album o brano) dalla funzione su Supabase, null se non lo trova
+async function linkSpotify(artista, album, brano) {
+  const { data, error } = await sb.functions.invoke('spotify-link', { body: { artista, album, brano: brano || '' } });
+  if (error) throw error;
+  if (data?.errore) console.warn('Spotify:', data.messaggio || data.errore);
+  return data?.url || null;
+}
+
 async function ascolta(d, traccia) {
   const k = servizioScelto(), s = SERVIZI[k];
   const titolo = titoloPulito(d.titolo) || d.titolo;
   const q = traccia ? `${d.artista} ${traccia.titolo}` : `${d.artista} ${titolo}`;
-  if (k !== 'apple') return window.open(s.url(q), '_blank', 'noopener');
-  // Apple Music: la finestra si apre subito (altrimenti Safari la blocca), l'indirizzo arriva dopo la ricerca
+  if (k !== 'apple' && k !== 'spotify') return window.open(s.url(q), '_blank', 'noopener');
+  // La finestra si apre subito (altrimenti Safari la blocca), l'indirizzo esatto arriva dopo la ricerca
   const w = window.open('', '_blank');
   let url = null;
-  try { url = await linkAppleMusic(d.artista, titolo, traccia?.titolo); } catch { /* uso la ricerca */ }
+  try {
+    if (k === 'apple') url = await linkAppleMusic(d.artista, titolo, traccia?.titolo);
+    else url = await linkSpotify(d.artista, titolo, traccia?.titolo);
+  } catch { /* uso la ricerca */ }
   url = url || s.url(q);
   if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener');
 }
