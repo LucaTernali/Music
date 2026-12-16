@@ -43,6 +43,25 @@ const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
   .replace(/\s+-\s+.*(remaster|version|mix|edit|live|mono|stereo).*$/g, '')
   .replace(/[^a-z0-9]+/g, ' ').trim();
 
+// Somiglianza 0…1 tra due nomi (tollera piccoli errori di battitura: "Alice in Chian" ≈ "Alice in Chains")
+function somiglianza(x: string, y: string) {
+  if (x === y) return 1;
+  if (!x || !y) return 0;
+  let prima = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const riga = [i];
+    for (let j = 1; j <= y.length; j++) {
+      riga[j] = Math.min(prima[j] + 1, riga[j - 1] + 1, prima[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    prima = riga;
+  }
+  return 1 - prima[y.length] / Math.max(x.length, y.length);
+}
+const stessoArtista = (x: any, a: string) => (x.artists ?? []).some((y: any) => {
+  const n = norm(y.name);
+  return n === a || n.includes(a) || a.includes(n) || somiglianza(n, a) >= 0.75;
+});
+
 async function cerca(token: string, q: string, tipo: 'album' | 'track') {
   const p = new URLSearchParams({ q, type: tipo, market: 'IT', limit: '10' });
   let r = await fetch(`https://api.spotify.com/v1/search?${p}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -63,7 +82,7 @@ async function api(token: string, path: string, init: RequestInit = {}) {
 // Trova l'album: titolo uguale (senza "Remaster" ecc.) e stesso artista; a parità preferisce gli album veri
 async function trovaAlbum(token: string, artista: string, album: string) {
   const a = norm(artista), al = norm(album);
-  const artistaOk = (x: any) => (x.artists ?? []).some((y: any) => norm(y.name) === a || norm(y.name).includes(a) || a.includes(norm(y.name)));
+  const artistaOk = (x: any) => stessoArtista(x, a);
   for (const query of [`album:${album} artist:${artista}`, `${artista} ${album}`]) {
     const ris = await cerca(token, query, 'album');
     const punti = (x: any) => (artistaOk(x) ? 2 : 0) + (norm(x.name) === al ? 3 : norm(x.name).startsWith(al) ? 1 : 0)
@@ -182,7 +201,7 @@ Deno.serve(async (req) => {
       return risposta({ album: { url: m.external_urls?.spotify ?? null, uri: m.uri, nome: m.name }, tracce: trovate });
     }
     const a = norm(artista), al = norm(album), br = norm(brano);
-    const artistaOk = (x: any) => (x.artists ?? []).some((y: any) => norm(y.name) === a || norm(y.name).includes(a) || a.includes(norm(y.name)));
+    const artistaOk = (x: any) => stessoArtista(x, a);
 
     if (brano) {
       // Brano: prima con l'album, poi senza; vince quello con titolo uguale e, se possibile, dello stesso album
