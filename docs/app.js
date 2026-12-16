@@ -218,6 +218,8 @@ sb.auth.onAuthStateChange((_event, session) => {
   user = newUser;
   $('#auth').hidden = !!user;
   $('#app').hidden = !user;
+  // dopo il caricamento del modulo (spotify e SERVIZI sono definiti più in basso)
+  setTimeout(() => { spotify.utente = undefined; if (user) aggiornaStreaming(); });
   if (user) loadAll();
   else { dischi = []; concerti = []; coverUrls.clear(); }
 });
@@ -440,7 +442,7 @@ function viewDisco(d) {
   $('#view-annot').textContent = d.annotazioni ?? '';
   $('#view-tracce-box').hidden = !d.tracce?.length;
   $('#view-tracce').innerHTML = d.tracce?.length ? tabellaTracce(d.tracce, true) : '';
-  $('#servizio').value = servizioScelto();
+  aggiornaStreaming();
   mostraInfoAscolta();
   if (servizioScelto() === 'spotify') linkSpotifyDisco(d); // pronto prima del clic
   const dlg = $('#dlg-view');
@@ -693,15 +695,25 @@ async function statoSpotify() {
   }
   return spotify.utente;
 }
-// Riga sotto "Ascolta": invito a collegare Spotify, oppure con chi è collegato
-async function mostraInfoAscolta(testo) {
+// Messaggio sotto "▶ Ascolta" nella scheda del disco (vuoto = nascosto)
+function mostraInfoAscolta(testo) {
   const el = $('#ascolta-info');
-  if (servizioScelto() !== 'spotify') { el.hidden = !testo; el.innerHTML = testo || ''; return; }
+  el.hidden = !testo;
+  el.innerHTML = testo || '';
+}
+// Barra dei filtri: servizio scelto e, per Spotify, "Collega Spotify" oppure con chi è collegato
+async function aggiornaStreaming() {
+  const k = servizioScelto();
+  $('#servizio').value = k;
+  $('#ascolta-album').textContent = `▶ Ascolta su ${SERVIZI[k].nome}`;
+  const el = $('#spotify-stato');
+  if (k !== 'spotify') { el.hidden = true; return; }
   const u = await statoSpotify().catch(() => null);
+  if (servizioScelto() !== 'spotify') return;
   el.hidden = false;
-  el.innerHTML = (testo ? `${testo}<br>` : '') + (u
-    ? `Spotify collegato${u !== 'collegato' ? ` (${esc(u)})` : ''}: la musica parte sul dispositivo dove Spotify è aperto. <button type="button" class="link" id="spotify-scollega">Scollega</button>`
-    : `Per far partire la musica da qui: <button type="button" class="link" id="spotify-collega">Collega Spotify</button> <span class="muted">(serve Premium)</span>`);
+  el.innerHTML = u
+    ? `<span class="s-ok" title="Collegato${u !== 'collegato' ? ` come ${esc(u)}` : ''}: ▶ fa partire la musica dove Spotify è aperto">● Collegato</span> · <button type="button" class="link" id="spotify-scollega">Scollega</button>`
+    : `<button type="button" class="link" id="spotify-collega" title="Con Spotify Premium ▶ fa partire la musica direttamente">Collega Spotify</button>`;
 }
 // Apre l'app Spotify sulla pagina dell'album o del brano; se non si apre, propone il sito
 function apriAppSpotify(uri, url) {
@@ -733,7 +745,7 @@ async function ascoltaSpotify(d, traccia) {
       if (pagina?.uri) setTimeout(() => apriAppSpotify(pagina.uri, pagina.url), 300);
       return;
     }
-    if (data?.errore === 'non_collegato') spotify.utente = null;
+    if (data?.errore === 'non_collegato') { spotify.utente = null; aggiornaStreaming(); }
     if (data?.messaggio) toast(data.messaggio);
   }
   // 2) Apre l'app Spotify sulla pagina dell'album (o del brano)
@@ -757,18 +769,18 @@ function esitoSpotify(d) {
   if (!d?.spotify) return;
   if (d.spotify === 'ok') { spotify.utente = d.utente || 'collegato'; toast(d.utente ? `Spotify collegato (${d.utente}).` : 'Spotify collegato.'); }
   else toast(d.spotify === 'annullato' ? 'Collegamento a Spotify annullato.' : 'Collegamento a Spotify non riuscito: riprova.');
-  if ($('#dlg-view').open) mostraInfoAscolta();
+  aggiornaStreaming();
 }
 try { new BroadcastChannel('spotify').onmessage = (e) => esitoSpotify(e.data); } catch {}
 window.addEventListener('storage', (e) => { if (e.key === 'spotify-esito' && e.newValue) esitoSpotify(JSON.parse(e.newValue)); });
-$('#ascolta-info').addEventListener('click', async (e) => {
+$('#spotify-stato').addEventListener('click', async (e) => {
   if (e.target.id === 'spotify-collega') collegaSpotify();
   if (e.target.id === 'spotify-scollega') {
     await sb.functions.invoke('spotify-collega', { body: { azione: 'scollega' } }).catch(() => {});
-    spotify.utente = null; toast('Spotify scollegato.'); mostraInfoAscolta();
+    spotify.utente = null; toast('Spotify scollegato.'); aggiornaStreaming();
   }
 });
-$('#servizio').addEventListener('change', () => { if (viewing && servizioScelto() === 'spotify') linkSpotifyDisco(viewing); mostraInfoAscolta(); });
+$('#servizio').addEventListener('change', () => { aggiornaStreaming(); mostraInfoAscolta(); });
 
 $('#ascolta-album').addEventListener('click', () => viewing && ascolta(viewing));
 $('#view-tracce').addEventListener('click', (e) => {

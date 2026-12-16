@@ -372,3 +372,15 @@ table.tracce td.play + td,table.tracce th.play + th{width:3.5em;color:var(--mute
 .play-traccia:hover{background:var(--red-ink);color:#fff;border-color:var(--red-ink)}
 .ascolta-info{margin:-4px 0 10px;font-size:13.5px;color:var(--muted);line-height:1.45}
 .ascolta-info .link{font-size:inherit}
+.streaming{display:flex;flex-direction:column;gap:4px;flex:none;width:150px}
+.filters .streaming .t-head{flex:none;max-width:none;font-size:16px;font-weight:600;color:var(--red-ink);text-align:center}
+.streaming .s-stato{font-size:13px;line-height:1.3;color:var(--muted);text-align:center;white-space:nowrap}
+.streaming .s-stato .link{font-size:inherit;font-weight:600;min-height:0;padding:0}
+.streaming .s-ok{color:var(--teal);font-weight:600}
+@media(max-width:600px){.streaming{width:auto;flex:1 1 100%}}
+/* Filtri + "Ascolta su" + Prezzo collezione sulla stessa riga anche a 1280 px */
+@media(min-width:601px){.filters label{flex-basis:96px}}
+@media(min-width:601px) and (max-width:1366px){
+  .totale .t-val{min-width:86px}
+  .streaming{width:136px}
+}
