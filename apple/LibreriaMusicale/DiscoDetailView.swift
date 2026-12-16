@@ -113,6 +113,7 @@ struct DiscoDetailView: View {
                 if let s = d.statoAcquisto { Tag(text: s) }
             }
             AscoltaDisco(disco: d)
+            SpotifyInfo(disco: d)
                 .padding(.bottom, 6)
             Divider()
             let campi = [

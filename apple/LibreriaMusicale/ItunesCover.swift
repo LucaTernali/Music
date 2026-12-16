@@ -817,6 +817,7 @@ enum Streaming: String, CaseIterable, Identifiable {
     @MainActor
     static func apri(_ d: Disco, traccia: Traccia?, servizio: String, openURL: OpenURLAction) async {
         let s = Streaming(rawValue: servizio) ?? .spotify
+        if s == .spotify { await SpotifyConto.shared.ascolta(d, traccia: traccia, openURL: openURL); return }
         if let u = await s.link(artista: d.artista, album: d.titolo, canzone: traccia?.titolo) { openURL(u) }
     }
 
@@ -824,17 +825,7 @@ enum Streaming: String, CaseIterable, Identifiable {
     func link(artista: String, album: String, canzone: String?) async -> URL? {
         let titolo = WebTesto.titoloPulito(album).isEmpty ? album : WebTesto.titoloPulito(album)
         if self == .apple, let u = await Self.linkAppleMusic(artista: artista, album: titolo, canzone: canzone) { return u }
-        if self == .spotify, let u = await Self.linkSpotify(artista: artista, album: titolo, brano: canzone) { return u }
         return ricerca("\(artista) \(canzone ?? titolo)")
-    }
-
-    /// Album o brano esatti su Spotify, dalla funzione "spotify-link" su Supabase (nil = uso la ricerca)
-    private static func linkSpotify(artista: String, album: String, brano: String?) async -> URL? {
-        struct Richiesta: Encodable { let artista, album, brano: String }
-        struct Risposta: Decodable { let url: String? }
-        let r: Risposta? = try? await supabase.functions.invoke(
-            "spotify-link", options: FunctionInvokeOptions(body: Richiesta(artista: artista, album: album, brano: brano ?? "")))
-        return r?.url.flatMap(URL.init(string:))
     }
 
     private static func linkAppleMusic(artista: String, album: String, canzone: String?) async -> URL? {
@@ -891,5 +882,133 @@ struct AscoltaDisco: View {
 
     func ascolta(_ t: Traccia?) async {
         await Streaming.apri(disco, traccia: t, servizio: servizio, openURL: openURL)
+    }
+}
+
+/// Riga sotto "Ascolta" (solo Spotify): "Collega Spotify" oppure con chi è collegato, e l'ultimo messaggio.
+struct SpotifyInfo: View {
+    let disco: Disco
+    @AppStorage("streaming") private var servizio = Streaming.spotify.rawValue
+    @State private var conto = SpotifyConto.shared
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    var body: some View {
+        if servizio == Streaming.spotify.rawValue {
+            VStack(alignment: .leading, spacing: 4) {
+                if let m = conto.messaggio {
+                    Text(m).font(.callout).foregroundStyle(.secondary)
+                }
+                if let u = conto.utente {
+                    HStack(spacing: 6) {
+                        Text("Spotify collegato\(u == "collegato" ? "" : " (\(u))"): la musica parte dove Spotify è aperto.")
+                        Button("Scollega") { Task { await conto.scollega() } }.buttonStyle(.borderless)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                } else if conto.caricato {
+                    HStack(spacing: 6) {
+                        Text("Per far partire la musica da qui:")
+                        Button("Collega Spotify") { Task { await conto.collega(webAuthenticationSession) } }.buttonStyle(.borderless)
+                        Text("(serve Premium)")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .task(id: disco.id) {
+                conto.messaggio = nil
+                await conto.carica()
+                _ = await conto.link(disco)   // pronto prima del clic
+            }
+        }
+    }
+}
+
+/// Spotify: album e tracce esatti, apertura nell'app e riproduzione con "Collega Spotify" (Premium).
+@MainActor @Observable
+final class SpotifyConto {
+    static let shared = SpotifyConto()
+    var utente: String?
+    var caricato = false
+    var messaggio: String?
+
+    struct Voce: Decodable { let url: String; let uri: String }
+    struct Link: Decodable { let album: Voce?; let tracce: [Voce?]? }
+    private var cache: [String: Link] = [:]
+
+    func carica() async {
+        guard !caricato else { return }
+        struct Riga: Decodable { let spotify_utente: String? }
+        let righe: [Riga]? = try? await supabase.from("impostazioni").select("spotify_utente").execute().value
+        utente = righe?.first?.spotify_utente
+        caricato = true
+    }
+
+    func link(_ d: Disco) async -> Link? {
+        let tracce = (d.tracce ?? []).map(\.titolo)
+        let chiave = ([d.id?.uuidString ?? "", d.artista, d.titolo] + tracce).joined(separator: "|")
+        if let l = cache[chiave] { return l }
+        struct Cerca: Encodable { let azione = "cerca"; let artista, album: String; let tracce: [String] }
+        let pulito = WebTesto.titoloPulito(d.titolo)
+        let r: Link? = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(
+            body: Cerca(artista: d.artista, album: pulito.isEmpty ? d.titolo : pulito, tracce: tracce)))
+        if let r { cache[chiave] = r }
+        return r
+    }
+
+    func ascolta(_ d: Disco, traccia: Traccia?, openURL: OpenURLAction) async {
+        messaggio = nil
+        let l = await link(d)
+        let i = traccia.flatMap { t in (d.tracce ?? []).firstIndex(of: t) }
+        let tr = i.flatMap { l?.tracce?.indices.contains($0) == true ? l?.tracce?[$0] : nil }
+        // 1) Account collegato: fa partire l'album dall'inizio, o dalla traccia scelta
+        await carica()
+        if utente != nil, l?.album != nil || tr != nil {
+            struct Riproduci: Encodable { let azione = "riproduci"; let uri: String; let traccia: String? }
+            struct Esito: Decodable { let ok: Bool?; let dispositivo: String?; let errore: String?; let messaggio: String? }
+            let corpo = l?.album.map { Riproduci(uri: $0.uri, traccia: tr?.uri) } ?? Riproduci(uri: tr!.uri, traccia: nil)
+            let e: Esito? = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(body: corpo))
+            if e?.ok == true { messaggio = "▶ In riproduzione" + (e?.dispositivo.map { " su \($0)" } ?? ""); return }
+            if e?.errore == "non_collegato" { utente = nil }
+            messaggio = e?.messaggio
+        }
+        // 2) Apre l'app Spotify sulla pagina dell'album (o del brano); se non c'è, il sito
+        if let v = traccia == nil ? l?.album : tr, let app = URL(string: v.uri) {
+            let web = URL(string: v.url)
+            openURL(app) { aperto in if !aperto, let web { openURL(web) } }
+            return
+        }
+        // 3) Non trovato: ricerca su Spotify
+        let pulito = WebTesto.titoloPulito(d.titolo)
+        if let u = Streaming.spotify.ricerca("\(d.artista) \(traccia?.titolo ?? (pulito.isEmpty ? d.titolo : pulito))") { openURL(u) }
+    }
+
+    func collega(_ sessione: WebAuthenticationSession) async {
+        struct Inizia: Encodable { let azione = "inizia"; let ritorno = "libreriamusicale://spotify" }
+        struct Risposta: Decodable { let url: String?; let messaggio: String? }
+        do {
+            let r: Risposta = try await supabase.functions.invoke("spotify-collega", options: FunctionInvokeOptions(body: Inizia()))
+            guard let s = r.url, let url = URL(string: s) else { messaggio = r.messaggio ?? "Spotify non risponde: riprova tra poco."; return }
+            let ritorno = try await sessione.authenticate(using: url, callbackURLScheme: "libreriamusicale")
+            let q = URLComponents(url: ritorno, resolvingAgainstBaseURL: false)?.queryItems
+            let esito = q?.first { $0.name == "spotify" }?.value
+            if esito == "ok" {
+                let u = q?.first { $0.name == "utente" }?.value ?? ""
+                utente = u.isEmpty ? "collegato" : u
+                messaggio = "Spotify collegato."
+            } else {
+                messaggio = esito == "annullato" ? "Collegamento a Spotify annullato." : "Collegamento a Spotify non riuscito: riprova."
+            }
+        } catch {
+            if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                messaggio = "Collegamento a Spotify non riuscito: riprova."
+            }
+        }
+    }
+
+    func scollega() async {
+        struct Scollega: Encodable { let azione = "scollega" }
+        struct Ok: Decodable { let ok: Bool? }
+        let _: Ok? = try? await supabase.functions.invoke("spotify-collega", options: FunctionInvokeOptions(body: Scollega()))
+        utente = nil
+        messaggio = "Spotify scollegato."
     }
 }

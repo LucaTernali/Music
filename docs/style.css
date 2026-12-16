@@ -370,3 +370,5 @@ table.tracce td.play,table.tracce th.play{width:2.4em;padding-right:0;color:inhe
 table.tracce td.play + td,table.tracce th.play + th{width:3.5em;color:var(--muted);white-space:nowrap}
 .play-traccia{min-height:0;width:28px;height:28px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--red-ink);font-size:11px;line-height:1;cursor:pointer}
 .play-traccia:hover{background:var(--red-ink);color:#fff;border-color:var(--red-ink)}
+.ascolta-info{margin:-4px 0 10px;font-size:13.5px;color:var(--muted);line-height:1.45}
+.ascolta-info .link{font-size:inherit}

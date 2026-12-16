@@ -163,3 +163,18 @@ comment on column public.dischi.annotazioni is 'Note libere sul disco (nelle app
 -- Lista tracce del disco: [{"n":"A1","titolo":"Speak to Me","durata":68}] (durata in secondi, facoltativa)
 alter table public.dischi add column if not exists tracce jsonb
   check (tracce is null or jsonb_typeof(tracce) = 'array');
+
+-- "Collega Spotify": per avviare la riproduzione dall'app (account Premium)
+alter table public.impostazioni
+  add column if not exists spotify_refresh text,
+  add column if not exists spotify_utente text;
+create table if not exists public.spotify_collegamenti (
+  stato text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  ritorno text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.spotify_collegamenti enable row level security;
+revoke all on public.spotify_collegamenti from anon, authenticated;
+grant select, insert, update, delete on public.spotify_collegamenti to service_role;
+grant select, insert, update, delete on public.impostazioni to service_role;

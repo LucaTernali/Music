@@ -441,6 +441,8 @@ function viewDisco(d) {
   $('#view-tracce-box').hidden = !d.tracce?.length;
   $('#view-tracce').innerHTML = d.tracce?.length ? tabellaTracce(d.tracce, true) : '';
   $('#servizio').value = servizioScelto();
+  mostraInfoAscolta();
+  if (servizioScelto() === 'spotify') linkSpotifyDisco(d); // pronto prima del clic
   const dlg = $('#dlg-view');
   dlg.showModal();
   dlg.scrollTop = 0; // parte dall'alto (copertina), anche su telefono
@@ -652,29 +654,114 @@ async function linkAppleMusic(artista, album, canzone) {
   return null;
 }
 
-// Link esatto di Spotify (album o brano) dalla funzione su Supabase, null se non lo trova
-async function linkSpotify(artista, album, brano) {
-  const { data, error } = await sb.functions.invoke('spotify-link', { body: { artista, album, brano: brano || '' } });
-  if (error) throw error;
-  if (data?.errore) console.warn('Spotify:', data.messaggio || data.errore);
-  return data?.url || null;
-}
-
 async function ascolta(d, traccia) {
   const k = servizioScelto(), s = SERVIZI[k];
   const titolo = titoloPulito(d.titolo) || d.titolo;
   const q = traccia ? `${d.artista} ${traccia.titolo}` : `${d.artista} ${titolo}`;
-  if (k !== 'apple' && k !== 'spotify') return window.open(s.url(q), '_blank', 'noopener');
+  if (k === 'spotify') return ascoltaSpotify(d, traccia);
+  if (k !== 'apple') return window.open(s.url(q), '_blank', 'noopener');
   // La finestra si apre subito (altrimenti Safari la blocca), l'indirizzo esatto arriva dopo la ricerca
   const w = window.open('', '_blank');
   let url = null;
-  try {
-    if (k === 'apple') url = await linkAppleMusic(d.artista, titolo, traccia?.titolo);
-    else url = await linkSpotify(d.artista, titolo, traccia?.titolo);
-  } catch { /* uso la ricerca */ }
+  try { url = await linkAppleMusic(d.artista, titolo, traccia?.titolo); } catch { /* uso la ricerca */ }
   url = url || s.url(q);
   if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener');
 }
+// ---------- Spotify: album e tracce esatti, riproduzione con "Collega Spotify" (Premium) ----------
+const spotify = { utente: undefined, link: new Map() };
+const chiaveSpotify = (d) => `${d.id}|${d.artista}|${d.titolo}|${(d.tracce ?? []).map((t) => t.titolo).join('|')}`;
+// Album e tracce del disco su Spotify, cercati una volta sola (all'apertura della scheda)
+function linkSpotifyDisco(d) {
+  const k = chiaveSpotify(d);
+  if (!spotify.link.has(k)) {
+    const voce = { risultato: undefined };
+    voce.promessa = sb.functions.invoke('spotify-link', { body: {
+      azione: 'cerca', artista: d.artista, album: titoloPulito(d.titolo) || d.titolo, tracce: (d.tracce ?? []).map((t) => t.titolo),
+    } }).then(({ data, error }) => {
+      if (error) throw error;
+      if (data?.errore) console.warn('Spotify:', data.messaggio || data.errore);
+      return (voce.risultato = data?.album || data?.tracce ? data : null);
+    }).catch(() => { spotify.link.delete(k); return (voce.risultato = null); });
+    spotify.link.set(k, voce);
+  }
+  return spotify.link.get(k);
+}
+async function statoSpotify() {
+  if (spotify.utente === undefined) {
+    const { data } = await sb.from('impostazioni').select('spotify_utente').maybeSingle();
+    spotify.utente = data?.spotify_utente ?? null;
+  }
+  return spotify.utente;
+}
+// Riga sotto "Ascolta": invito a collegare Spotify, oppure con chi è collegato
+async function mostraInfoAscolta(testo) {
+  const el = $('#ascolta-info');
+  if (servizioScelto() !== 'spotify') { el.hidden = !testo; el.innerHTML = testo || ''; return; }
+  const u = await statoSpotify().catch(() => null);
+  el.hidden = false;
+  el.innerHTML = (testo ? `${testo}<br>` : '') + (u
+    ? `Spotify collegato${u !== 'collegato' ? ` (${esc(u)})` : ''}: la musica parte sul dispositivo dove Spotify è aperto. <button type="button" class="link" id="spotify-scollega">Scollega</button>`
+    : `Per far partire la musica da qui: <button type="button" class="link" id="spotify-collega">Collega Spotify</button> <span class="muted">(serve Premium)</span>`);
+}
+// Apre l'app Spotify sulla pagina dell'album o del brano; se non si apre, propone il sito
+function apriAppSpotify(uri, url) {
+  location.href = uri;
+  setTimeout(() => {
+    if (document.visibilityState === 'visible' && document.hasFocus() && url) {
+      mostraInfoAscolta(`Spotify non si è aperto? <a href="${esc(url)}" target="_blank" rel="noopener">Apri nel browser</a>`);
+    }
+  }, 1600);
+}
+async function ascoltaSpotify(d, traccia) {
+  const voce = linkSpotifyDisco(d);
+  // Se la ricerca non è ancora pronta apro subito una finestra (altrimenti Safari la blocca): servirà solo per la ricerca
+  let w = voce.risultato === undefined ? window.open('', '_blank') : null;
+  const chiudi = () => { if (w) { w.close(); w = null; } };
+  const L = await voce.promessa;
+  const i = traccia ? (d.tracce ?? []).indexOf(traccia) : -1;
+  const tr = i >= 0 ? L?.tracce?.[i] : null;
+  // 1) Account collegato: fa partire la musica (album dall'inizio o dalla traccia scelta)
+  if ((L?.album || tr) && await statoSpotify().catch(() => null)) {
+    const corpo = L?.album ? { azione: 'riproduci', uri: L.album.uri, traccia: tr?.uri } : { azione: 'riproduci', uri: tr.uri };
+    const { data } = await sb.functions.invoke('spotify-link', { body: corpo }).catch(() => ({ data: null }));
+    if (data?.ok) { chiudi(); toast(`▶ In riproduzione${data.dispositivo ? ` su ${data.dispositivo}` : ''}`); mostraInfoAscolta(); return; }
+    if (data?.errore === 'non_collegato') spotify.utente = null;
+    if (data?.messaggio) toast(data.messaggio);
+  }
+  // 2) Apre l'app Spotify sulla pagina dell'album (o del brano)
+  const meta = traccia ? tr : L?.album;
+  if (meta?.uri) { chiudi(); apriAppSpotify(meta.uri, meta.url); mostraInfoAscolta(); return; }
+  // 3) Non trovato: ricerca su Spotify
+  const q = `${d.artista} ${traccia ? traccia.titolo : titoloPulito(d.titolo) || d.titolo}`;
+  const url = SERVIZI.spotify.url(q);
+  if (w) w.location = url; else window.open(url, '_blank', 'noopener');
+}
+async function collegaSpotify() {
+  const fin = window.open('about:blank', 'spotify', 'width=520,height=760');
+  try {
+    const ritorno = new URL('spotify-collegato.html', location.href).href;
+    const { data, error } = await sb.functions.invoke('spotify-collega', { body: { azione: 'inizia', ritorno } });
+    if (error || !data?.url) throw new Error(data?.messaggio || 'Spotify non risponde: riprova tra poco.');
+    if (fin) fin.location.href = data.url; else location.href = data.url;
+  } catch (e) { fin?.close(); toast(e.message); }
+}
+function esitoSpotify(d) {
+  if (!d?.spotify) return;
+  if (d.spotify === 'ok') { spotify.utente = d.utente || 'collegato'; toast(d.utente ? `Spotify collegato (${d.utente}).` : 'Spotify collegato.'); }
+  else toast(d.spotify === 'annullato' ? 'Collegamento a Spotify annullato.' : 'Collegamento a Spotify non riuscito: riprova.');
+  if ($('#dlg-view').open) mostraInfoAscolta();
+}
+try { new BroadcastChannel('spotify').onmessage = (e) => esitoSpotify(e.data); } catch {}
+window.addEventListener('storage', (e) => { if (e.key === 'spotify-esito' && e.newValue) esitoSpotify(JSON.parse(e.newValue)); });
+$('#ascolta-info').addEventListener('click', async (e) => {
+  if (e.target.id === 'spotify-collega') collegaSpotify();
+  if (e.target.id === 'spotify-scollega') {
+    await sb.functions.invoke('spotify-collega', { body: { azione: 'scollega' } }).catch(() => {});
+    spotify.utente = null; toast('Spotify scollegato.'); mostraInfoAscolta();
+  }
+});
+$('#servizio').addEventListener('change', () => { if (viewing && servizioScelto() === 'spotify') linkSpotifyDisco(viewing); mostraInfoAscolta(); });
+
 $('#ascolta-album').addEventListener('click', () => viewing && ascolta(viewing));
 $('#view-tracce').addEventListener('click', (e) => {
   const b = e.target.closest('.play-traccia');
