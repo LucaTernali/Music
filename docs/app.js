@@ -2378,6 +2378,7 @@ async function cercaScan(q, tipo) {
   const cifre = q.replace(/[\s-]/g, '');
   tipo ??= /^\d{8,14}$/.test(cifre) ? 'barcode' : (/\d/.test(q) && /[a-z]/i.test(q) && q.length <= 20 && q.split(' ').length <= 3) ? 'catno' : 'testo';
   $('#scan-risultati').innerHTML = '<p class="muted">Cerco su Discogs…</p>';
+  modoElencoScan(true);
   try {
     let j = await chiamaDiscogsScan({ azione: 'cerca', ...(tipo === 'barcode' ? { barcode: cifre } : tipo === 'catno' ? { catno: q } : { testo: q }) });
     if (!j.risultati.length && tipo !== 'testo') j = await chiamaDiscogsScan({ azione: 'cerca', testo: q }); // riprovo come testo libero
@@ -2424,12 +2425,28 @@ async function usaEdizioneScan(x) {
   }
 }
 function chiudiScan() { fermaCamera(); $('#dlg-scan').close(); }
+/** In elenco: fotocamera chiusa, la lista delle edizioni occupa tutta la finestra */
+function modoElencoScan(si) {
+  if (si) fermaCamera();
+  $('#scan-video-box').hidden = si;
+  $('#scan-testo').hidden = si; $('#scan-foto').closest('label').hidden = si;
+  $('#scan-ancora').hidden = !si;
+  $('#scan-righe').hidden = si && !$('#scan-righe').children.length;
+}
 
 $('#scan-apri').addEventListener('click', () => {
   scan.ultimo = ''; scan.risultati = [];
   $('#scan-q').value = ''; $('#scan-righe').innerHTML = ''; $('#scan-risultati').innerHTML = '';
+  modoElencoScan(false);
   statoScan('Accendo la fotocamera…');
   $('#dlg-scan').showModal();
+  avviaCamera();
+});
+$('#scan-ancora').addEventListener('click', () => {
+  scan.ultimo = ''; scan.risultati = [];
+  $('#scan-righe').innerHTML = ''; $('#scan-risultati').innerHTML = '';
+  modoElencoScan(false);
+  statoScan('Accendo la fotocamera…');
   avviaCamera();
 });
 $('#scan-chiudi').addEventListener('click', chiudiScan);
