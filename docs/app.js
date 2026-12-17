@@ -1399,6 +1399,7 @@ async function apriImport() {
   if (imp.inCorso) { $('#dlg-import').showModal(); return; }
   imp.gruppi = []; imp.stop = false;
   $('#imp-riepilogo').innerHTML = ''; $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
+  $('#imp-conferma').hidden = true; imp.confermato = false; $('#imp-via').classList.remove('rischio');
   $('#imp-chiudi').textContent = 'Chiudi';
   $('#dlg-import').showModal();
   imp.inCorso = true;
@@ -1457,8 +1458,17 @@ async function copertinaDiscogs(url) {
 async function eseguiImport() {
   const lavoro = imp.gruppi.filter((g) => !g.esistente || g.mancanti.length || g.senzaTracce || g.senzaStampa);
   const copertine = $('#imp-copertine').checked;
+  $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true; $('#imp-conferma').hidden = true;
+  imp.confermato = false; $('#imp-via').classList.remove('rischio');
+  if ($('#imp-backup-prima').checked) {
+    statoImport('Scarico il Backup di quello che c’è ora…');
+    if (!(await scaricaBackup())) {
+      statoImport('Il Backup non è riuscito, quindi non ho importato niente. Riprova.');
+      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = false; $('#imp-via').textContent = `Importa (${lavoro.length})`;
+      return;
+    }
+  }
   imp.inCorso = true; imp.stop = false;
-  $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
   $('#imp-chiudi').textContent = 'Interrompi';
   let aggiunti = 0, aggiornati = 0;
   const errori = [];
@@ -1512,7 +1522,18 @@ async function eseguiImport() {
   }
 }
 $('#importa-discogs').addEventListener('click', apriImport);
-$('#imp-via').addEventListener('click', eseguiImport);
+$('#imp-via').addEventListener('click', () => {
+  if (imp.confermato) return eseguiImport();
+  // seconda conferma, con i numeri
+  const g = imp.gruppi;
+  const nuovi = g.filter((x) => !x.esistente).length;
+  const agg = g.filter((x) => x.esistente && (x.mancanti.length || x.senzaTracce || x.senzaStampa)).length;
+  const min = Math.ceil((nuovi + agg) * 2.4 / 60);
+  $('#imp-conferma-testo').innerHTML = `<b>Sei sicuro?</b> Aggiungo ${esc(nDischi(nuovi))} ${nuovi === 1 ? 'nuovo' : 'nuovi'} e ne completo ${agg} già ${agg === 1 ? 'presente' : 'presenti'}. ` +
+    `Ci vorranno circa ${min} minut${min === 1 ? 'o' : 'i'}.`;
+  $('#imp-conferma').hidden = false; imp.confermato = true;
+  $('#imp-via').textContent = 'Sì, importa';
+});
 $('#imp-chiudi').addEventListener('click', () => {
   if (imp.inCorso) { imp.stop = true; $('#imp-chiudi').textContent = 'Interrompo…'; return; }
   $('#dlg-import').close();
@@ -1821,6 +1842,7 @@ function riepilogoSostituisci() {
 function aggiornaLib() {
   $('#lib-conferma').hidden = true; lib.confermato = false;
   const via = $('#lib-via');
+  $('#lib-backup-c-box').hidden = true;
   via.classList.remove('rischio');
   if (modoLib() === 'sostituisci') {
     const n = riepilogoSostituisci();
@@ -1829,6 +1851,7 @@ function aggiornaLib() {
     const n = riepilogoLib();
     const tot = n.nD + n.aD + n.nC + n.aC;
     via.hidden = !tot; via.textContent = `Importa (${tot})`;
+    $('#lib-backup-c-box').hidden = !tot;
   }
 }
 function riepilogoLib() {
@@ -1866,7 +1889,7 @@ $('#lib-file').addEventListener('change', async () => {
   const file = $('#lib-file').files[0];
   if (!file) return;
   $('#lib-riepilogo').innerHTML = ''; $('#lib-via').hidden = true; $('#lib-altro').hidden = false;
-  $('#lib-modo').hidden = true; $('#lib-conferma').hidden = true;
+  $('#lib-modo').hidden = true; $('#lib-conferma').hidden = true; $('#lib-backup-c-box').hidden = true;
   $('#lib-chiudi').textContent = 'Chiudi';
   if (!$('#dlg-libreria').open) $('#dlg-libreria').showModal();
   statoLib(`Leggo ${file.name}…`);
@@ -1920,8 +1943,16 @@ async function importaCompleta() {
   const lavoroD = lib.dischi.filter((x) => !x.esistente || Object.keys(x.mod).length || x.copertina);
   const lavoroC = lib.concerti.filter((x) => !x.esistente || Object.keys(x.mod).length);
   const tot = lavoroD.length + lavoroC.length;
+  $('#lib-via').hidden = true; $('#lib-altro').hidden = true; $('#lib-modo').hidden = true; $('#lib-backup-c-box').hidden = true;
+  if ($('#lib-backup-c').checked) {
+    statoLib('Scarico il Backup di quello che c’è ora…');
+    if (!(await scaricaBackup())) {
+      statoLib('Il Backup non è riuscito, quindi non ho importato niente. Riprova.');
+      $('#lib-modo').hidden = false; $('#lib-altro').hidden = false; aggiornaLib();
+      return;
+    }
+  }
   lib.inCorso = true; lib.stop = false;
-  $('#lib-via').hidden = true; $('#lib-altro').hidden = true; $('#lib-modo').hidden = true;
   $('#lib-chiudi').textContent = 'Interrompi';
   let fatti = 0, aggiunti = 0, completati = 0;
   const errori = [];
