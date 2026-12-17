@@ -1842,7 +1842,7 @@ function riepilogoSostituisci() {
 function aggiornaLib() {
   $('#lib-conferma').hidden = true; lib.confermato = false;
   const via = $('#lib-via');
-  $('#lib-backup-c-box').hidden = true;
+  $('#lib-backup-c-box').hidden = $('#lib-modo').hidden;
   via.classList.remove('rischio');
   if (modoLib() === 'sostituisci') {
     const n = riepilogoSostituisci();
@@ -1851,7 +1851,6 @@ function aggiornaLib() {
     const n = riepilogoLib();
     const tot = n.nD + n.aD + n.nC + n.aC;
     via.hidden = !tot; via.textContent = `Importa (${tot})`;
-    $('#lib-backup-c-box').hidden = !tot;
   }
 }
 function riepilogoLib() {
@@ -2023,7 +2022,7 @@ async function importaSostituisci() {
   const nuoviD = [], nuoviC = [], copNuove = [];
   let fine = '', errore = null;
   try {
-    if ($('#lib-backup-prima').checked) {
+    if ($('#lib-backup-c').checked) {
       statoLib('Scarico il Backup di quello che c’è ora…');
       if (!(await scaricaBackup())) throw new Error('il Backup di sicurezza non è riuscito, quindi non ho eliminato niente');
     }
