@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.16-6">
+<link rel="stylesheet" href="style.css?v=2026.12.17-1">
 </head>
 <body>
 
@@ -39,7 +39,7 @@
 <div id="app" hidden>
   <header class="band">
     <div class="wrap head">
-      <h1>Libreria musicale</h1>
+      <h1 class="logo"><img src="logo.webp" srcset="logo.webp 1x, logo@2x.webp 2x" alt="Libreria musicale" width="297" height="240"></h1>
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="dischi" aria-selected="true">Dischi <span id="n-dischi" class="count"></span></button>
         <button role="tab" data-tab="concerti" aria-selected="false">Concerti <span id="n-concerti" class="count"></span></button>
@@ -135,7 +135,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.16-6</p>
+  <p class="version">Versione 2026.12.17-1</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -280,6 +280,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.16-6"></script>
+<script type="module" src="app.js?v=2026.12.17-1"></script>
 </body>
 </html>

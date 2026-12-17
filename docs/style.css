@@ -394,3 +394,6 @@ body.wide .list .c-cover{width:94px}
 body.wide .list th:nth-child(1){width:94px}
 .card .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .card .tags .play-disco{margin-left:auto}
+/* Logo al posto della scritta "Libreria musicale", al centro dello spazio a sinistra dei pulsanti */
+.head h1.logo{display:flex;justify-content:center;padding-bottom:6px;line-height:0}
+.head h1.logo img{height:clamp(72px,10vw,124px);width:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
