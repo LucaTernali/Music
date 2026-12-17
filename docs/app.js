@@ -588,6 +588,26 @@ const mbFormato = (r) => {
   if (/Digital Media/i.test(f)) return 'Digitale';
   return '';
 };
+// Stampa dall'edizione MusicBrainz: "1ª stampa inglese (1973)", "Ristampa europea (2016)"
+const PAESI_MB = { GB: 'inglese', XE: 'europea', US: 'americana', IT: 'italiana', DE: 'tedesca', FR: 'francese', JP: 'giapponese',
+  NL: 'olandese', CA: 'canadese', ES: 'spagnola', AU: 'australiana', NZ: 'neozelandese', SE: 'svedese', NO: 'norvegese', DK: 'danese',
+  FI: 'finlandese', BE: 'belga', AT: 'austriaca', CH: 'svizzera', PT: 'portoghese', GR: 'greca', IE: 'irlandese', BR: 'brasiliana',
+  AR: 'argentina', MX: 'messicana', KR: 'coreana', TW: 'taiwanese', RU: 'russa', SU: 'sovietica', PL: 'polacca', YU: 'jugoslava',
+  IL: 'israeliana', ZA: 'sudafricana', XW: 'mondiale' };
+function mbStampa(ed, tutte = []) {
+  const anno = Number(ed?.date?.slice(0, 4));
+  if (!anno) return '';
+  const rg = ed['release-group']?.id;
+  // anno della prima uscita: la più vecchia tra le edizioni trovate dello stesso album
+  const anni = tutte.filter((r) => rg && r['release-group']?.id === rg).map((r) => Number(r.date?.slice(0, 4))).filter(Boolean);
+  const primo = Number(ed['release-group']?.['first-release-date']?.slice(0, 4)) || (anni.length ? Math.min(...anni) : 0);
+  const paese = ed.country ? ` ${PAESI_MB[ed.country] ?? ed.country}` : '';
+  const remaster = /remaster/i.test(ed.disambiguation || '');
+  if (/reissue|repress|ristampa/i.test(ed.disambiguation || '') || remaster || (primo && anno > primo)) {
+    return `Ristampa${paese}${remaster ? ' rimasterizzata' : ''} (${anno})`;
+  }
+  return primo && anno === primo ? `1ª stampa${paese} (${anno})` : `Stampa${paese} (${anno})`;
+}
 const mbEtichetta = (r) => [...new Set((r['label-info'] ?? []).map((l) => l.label?.name).filter(Boolean))].join(' / ');
 // ---------- Tracce: [{ n: 'A1', titolo: 'Speak to Me', durata: 68 }] (durata in secondi) ----------
 const durataTesto = (s) => (s == null || s === '' ? '' : s >= 3600
@@ -944,11 +964,12 @@ function mostraDati(nuovaScelta = true) {
     etichetta: ed ? mbEtichetta(ed) : etichettaItunes(al?.copyright),
     numero_catalogo: ed ? mbCatalogo(ed) : '',
     formato: ed ? mbFormato(ed) : '',
+    stampa: ed ? mbStampa(ed, web.mb) : '',
     genere: al?.primaryGenreName || '',
     prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzi?.[condPrezzo] ?? dc.prezzo) : '',
     tracce: tc?.stato === 'ok' ? tracceTesto(tc.tracce) : '',
   };
-  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs', tracce: 'Tracce' };
+  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', stampa: 'Stampa', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs', tracce: 'Tracce' };
   const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
     const ora = fd[k].value.trim();
     const uguale = ora === String(x);
@@ -1360,13 +1381,13 @@ function statoImport(testo, fatti, totale) {
 }
 function riepilogoImport() {
   const g = imp.gruppi;
-  const nuovi = g.filter((x) => !x.esistente), agg = g.filter((x) => x.esistente && (x.mancanti.length || x.senzaTracce));
-  const pres = g.filter((x) => x.esistente && !x.mancanti.length && !x.senzaTracce);
+  const nuovi = g.filter((x) => !x.esistente), agg = g.filter((x) => x.esistente && (x.mancanti.length || x.senzaTracce || x.senzaStampa));
+  const pres = g.filter((x) => x.esistente && !x.mancanti.length && !x.senzaTracce && !x.senzaStampa);
   const voce = (x, extra = '') => `<li><b>${esc(x.artista)}</b> – ${esc(x.titolo)} <span class="muted">${esc(extra)}</span></li>`;
   const lista = (titolo, el, fn, aperta) => (el.length ? `<details${aperta ? ' open' : ''}><summary>${titolo} (${el.length})</summary><ul>${el.map(fn).join('')}</ul></details>` : '');
   $('#imp-riepilogo').innerHTML =
     lista('Nuovi da aggiungere', nuovi, (x) => voce(x, x.formati.join(', ')), true) +
-    lista('Già presenti: da completare', agg, (x) => voce(x, [x.mancanti.length ? `+ ${x.mancanti.join(', ')}` : '', x.senzaTracce ? '+ tracce' : ''].filter(Boolean).join(' · ')), true) +
+    lista('Già presenti: da completare', agg, (x) => voce(x, [x.mancanti.length ? `+ ${x.mancanti.join(', ')}` : '', x.senzaTracce ? '+ tracce' : '', x.senzaStampa ? '+ stampa' : ''].filter(Boolean).join(' · ')), true) +
     lista('Già presenti e completi', pres, (x) => voce(x), false);
   return { nuovi: nuovi.length, agg: agg.length, pres: pres.length };
 }
@@ -1404,13 +1425,14 @@ async function apriImport() {
       ...g,
       mancanti: g.esistente ? g.formati.filter((f) => !formatiDi(g.esistente.formato).includes(f)) : [],
       senzaTracce: !!g.esistente && !g.esistente.tracce?.length,
+      senzaStampa: !!g.esistente && !g.esistente.stampa?.trim(),
     }));
     const n = riepilogoImport();
     statoImport(`Su Discogs ci sono ${tutti.length} dischi: ${n.nuovi} nuovi, ${n.agg} già presenti da completare, ${n.pres} già presenti e completi.`);
     if (n.nuovi + n.agg) {
       $('#imp-via').hidden = false; $('#imp-opzioni').hidden = false;
       $('#imp-via').textContent = `Importa (${n.nuovi + n.agg})`;
-      const min = Math.ceil((n.nuovi + n.agg) * 1.3 / 60);
+      const min = Math.ceil((n.nuovi + n.agg) * 2.4 / 60);
       $('#imp-stato').textContent += ` Ci vorranno circa ${min} minut${min === 1 ? 'o' : 'i'}: tieni aperta questa finestra.`;
     }
   } catch (e) {
@@ -1429,7 +1451,7 @@ async function copertinaDiscogs(url) {
   return up.error ? null : path;
 }
 async function eseguiImport() {
-  const lavoro = imp.gruppi.filter((g) => !g.esistente || g.mancanti.length || g.senzaTracce);
+  const lavoro = imp.gruppi.filter((g) => !g.esistente || g.mancanti.length || g.senzaTracce || g.senzaStampa);
   const copertine = $('#imp-copertine').checked;
   imp.inCorso = true; imp.stop = false;
   $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
@@ -1441,18 +1463,18 @@ async function eseguiImport() {
       const g = lavoro[i];
       statoImport(`${i + 1} di ${lavoro.length}: ${g.artista} – ${g.titolo}`, i, lavoro.length);
       try {
-        // Tracce: per i nuovi e per i presenti che non le hanno
-        let tracce = null;
-        if (!g.esistente || g.senzaTracce) {
-          await turnoDiscogs();
-          tracce = (await chiamaDiscogs({ azione: 'tracce', release: g.release })).tracce;
+        // Tracce e stampa: per i nuovi e per i presenti che non le hanno
+        let tracce = null, stampa = null;
+        if (!g.esistente || g.senzaTracce || g.senzaStampa) {
+          await turnoDiscogs(2200); // edizione + album originale = 2 richieste a Discogs
+          ({ tracce, stampa } = await chiamaDiscogs({ azione: 'tracce', release: g.release }));
         }
         if (!g.esistente) {
           const row = {
             artista: g.artista, titolo: g.titolo, anno: g.anno, formato: g.formati.join(', '),
             etichetta: g.etichetta, numero_catalogo: g.catno, genere: g.genere, stato: 'Acquistato',
             condizioni: CONDIZIONI.includes(g.condizioni) ? g.condizioni : null,
-            annotazioni: g.note, tracce: tracce?.length ? tracce : null,
+            annotazioni: g.note, tracce: tracce?.length ? tracce : null, stampa: stampa || null,
           };
           if (copertine) row.copertina_path = await copertinaDiscogs(g.copertina);
           const { error } = await sb.from('dischi').insert(row);
@@ -1462,6 +1484,7 @@ async function eseguiImport() {
           const d = g.esistente, mod = {};
           if (g.mancanti.length) mod.formato = ordinaFormati([...formatiDi(d.formato), ...g.mancanti]).join(', ');
           if (g.senzaTracce && tracce?.length) mod.tracce = tracce;
+          if (g.senzaStampa && stampa) mod.stampa = stampa;
           if (copertine && !d.copertina_path) { const c = await copertinaDiscogs(g.copertina); if (c) mod.copertina_path = c; }
           if (Object.keys(mod).length) {
             const { error } = await sb.from('dischi').update(mod).eq('id', d.id);

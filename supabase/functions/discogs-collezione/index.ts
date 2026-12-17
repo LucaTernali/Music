@@ -3,7 +3,8 @@
 //  { azione:'pagina', pagina }  → una pagina (100 dischi) della collezione, già convertita nei campi dell'app:
 //                                 { utente, pagina, pagine, totale, dischi:[{ release, artista, titolo, anno,
 //                                   formati:[…], etichetta, catno, genere, copertina, condizioni, note }] }
-//  { azione:'tracce', release } → elenco delle tracce di un'edizione: { tracce:[{ n, titolo, durata? }], genere }
+//  { azione:'tracce', release } → tracce e stampa di un'edizione:
+//                                 { tracce:[{ n, titolo, durata? }], stampa:'1ª stampa inglese (1973)', genere }
 //  { azione:'copertina', url }  → l'immagine della copertina (solo dai server di Discogs)
 //
 // Discogs permette circa 60 richieste al minuto: l'app chiama una volta al secondo.
@@ -95,6 +96,40 @@ function secondi(s?: string) {
   return v > 0 ? v : undefined;
 }
 
+// ---------- Stampa: "1ª stampa inglese (1973)", "Ristampa europea (2016)" ----------
+const PAESI: Record<string, string> = {
+  UK: 'inglese', 'UK & Ireland': 'inglese', Europe: 'europea', 'UK & Europe': 'europea', EU: 'europea',
+  US: 'americana', USA: 'americana', 'USA & Canada': 'americana', Italy: 'italiana', Germany: 'tedesca',
+  'Germany, Austria, & Switzerland': 'tedesca', France: 'francese', Japan: 'giapponese', Netherlands: 'olandese',
+  Benelux: 'olandese', Canada: 'canadese', Spain: 'spagnola', Australia: 'australiana', 'Australia & New Zealand': 'australiana',
+  'New Zealand': 'neozelandese', Sweden: 'svedese', Scandinavia: 'scandinava', Norway: 'norvegese', Denmark: 'danese',
+  Finland: 'finlandese', Belgium: 'belga', Austria: 'austriaca', Switzerland: 'svizzera', Portugal: 'portoghese',
+  Greece: 'greca', Ireland: 'irlandese', Brazil: 'brasiliana', Argentina: 'argentina', Mexico: 'messicana',
+  'South Korea': 'coreana', Taiwan: 'taiwanese', Russia: 'russa', USSR: 'sovietica', Poland: 'polacca',
+  Yugoslavia: 'jugoslava', Israel: 'israeliana', 'South Africa': 'sudafricana', Worldwide: 'mondiale',
+};
+const annoMaster = new Map<number, number | null>(); // anno della prima uscita dell'album (per edizione principale)
+
+async function stampa(chiave: string, j: any) {
+  const anno = Number(j.year) || Number(String(j.released ?? '').slice(0, 4)) || 0;
+  if (!anno) return null;
+  const desc = (j.formats ?? []).flatMap((f: any) => [...(f.descriptions ?? []), f.text ?? '']).join(' ');
+  let primo: number | null = null;
+  if (j.master_id) {
+    if (!annoMaster.has(j.master_id)) {
+      const m = await discogs(`/masters/${j.master_id}`, chiave).catch(() => null);
+      annoMaster.set(j.master_id, Number(m?.year) || null);
+    }
+    primo = annoMaster.get(j.master_id) ?? null;
+  }
+  const paese = j.country ? ` ${PAESI[j.country] ?? j.country}` : '';
+  const remaster = /remaster/i.test(desc);
+  if (/reissue|repress/i.test(desc) || remaster || (primo && anno > primo)) {
+    return `Ristampa${paese}${remaster ? ' rimasterizzata' : ''} (${anno})`;
+  }
+  return primo && anno === primo ? `1ª stampa${paese} (${anno})` : `Stampa${paese} (${anno})`;
+}
+
 // ---------- Azioni ----------
 const nomeUtente = new Map<string, string>(); // chiave → nome utente Discogs (finché la funzione resta accesa)
 
@@ -146,7 +181,7 @@ async function tracce(chiave: string, release: number) {
       if (d) x.durata = d;
       return x;
     });
-  return { tracce: lista, genere: j.genres?.[0] ?? null, stile: j.styles?.[0] ?? null };
+  return { tracce: lista, stampa: await stampa(chiave, j), genere: j.genres?.[0] ?? null, stile: j.styles?.[0] ?? null };
 }
 
 Deno.serve(async (req) => {
