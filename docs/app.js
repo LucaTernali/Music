@@ -2267,3 +2267,202 @@ $('#dop-via').addEventListener('click', async () => {
   await loadAll();
 });
 $('#dop-chiudi').addEventListener('click', () => { if (!dop.inCorso) $('#dlg-doppioni').close(); });
+
+// ---------------- Scansiona: codice a barre o testo → Discogs → modulo "Aggiungi disco" ----------------
+// 1) codice a barre letto dalla fotocamera (dal vivo o da una foto)
+// 2) senza codice (dischi vecchi): "Leggi il testo" legge le scritte di etichetta, retro o copertina
+//    e cerca il numero di catalogo (es. "SHVL 804") o artista e titolo
+// 3) si sceglie l'edizione tra quelle trovate su Discogs e il modulo si riempie da solo
+const scan = { stream: null, timer: null, lettore: null, ultimo: '', ocr: null, risultati: [] };
+async function lettoreCodici() {
+  if (!scan.lettore) {
+    let BD = 'BarcodeDetector' in window ? window.BarcodeDetector : null;
+    const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+    if (BD) { const ok = await BD.getSupportedFormats().catch(() => []); if (!formats.some((f) => ok.includes(f))) BD = null; }
+    if (!BD) {
+      const m = await import('./vendor/barcode.js');
+      m.prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith('.wasm') ? new URL('./vendor/zxing_reader.wasm', location.href).href : prefix + p) } });
+      BD = m.BarcodeDetector;
+    }
+    scan.lettore = new BD({ formats });
+  }
+  return scan.lettore;
+}
+const statoScan = (t) => { $('#scan-stato').textContent = t; };
+function fermaCamera() {
+  clearInterval(scan.timer); scan.timer = null;
+  scan.stream?.getTracks().forEach((t) => t.stop()); scan.stream = null;
+  $('#scan-video').srcObject = null;
+}
+async function avviaCamera() {
+  $('#scan-video-box').hidden = false;
+  try {
+    scan.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch {
+    $('#scan-video-box').hidden = true;
+    statoScan('Non posso usare la fotocamera (permesso negato o non disponibile). Usa “Usa una foto” oppure scrivi il codice qui sotto.');
+    return;
+  }
+  const v = $('#scan-video');
+  v.srcObject = scan.stream;
+  await v.play().catch(() => {});
+  statoScan('Inquadra il codice a barre sul retro del disco. Se non c’è, inquadra l’etichetta o il retro e premi “Leggi il testo”.');
+  const lettore = await lettoreCodici().catch(() => null);
+  if (!lettore) { statoScan('La lettura del codice a barre non è disponibile: usa “Leggi il testo” o scrivi il codice.'); return; }
+  let occupato = false;
+  scan.timer = setInterval(async () => {
+    if (occupato || !scan.stream || v.readyState < 2) return;
+    occupato = true;
+    try {
+      const [c] = await lettore.detect(v);
+      if (c?.rawValue && c.rawValue !== scan.ultimo) codiceTrovato(c.rawValue);
+    } catch { /* fotogramma non leggibile */ }
+    occupato = false;
+  }, 350);
+}
+function codiceTrovato(codice) {
+  scan.ultimo = codice;
+  navigator.vibrate?.(60);
+  $('#scan-q').value = codice;
+  statoScan(`Codice a barre letto: ${codice}`);
+  cercaScan(codice);
+}
+/** Testo letto → righe da proporre e la ricerca più probabile (prima il numero di catalogo) */
+function analizzaTesto(testo) {
+  const righe = [...new Set(testo.split(/\n+/).map((r) => r.replace(/[|_~«»"“”]+/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter((r) => r.length >= 3 && /[a-z0-9]{2}/i.test(r) && (r.match(/[a-z0-9]/gi) || []).length / r.length > 0.6))].slice(0, 14);
+  const catno = (testo.match(/\b\d?[A-Z]{1,6}[ .-]?\d{2,7}(?:[ .-]\d{1,5})?\b/g) || [])
+    .filter((x) => /[A-Z]/.test(x) && !/^(19|20)\d\d$/.test(x.replace(/\D/g, '')) && !/^(STEREO|MONO|SIDE|LATO)/.test(x));
+  return { righe, catno: [...new Set(catno)].slice(0, 4) };
+}
+async function leggiTestoImmagine(sorgente) {
+  statoScan('Leggo il testo… (la prima volta ci vuole qualche secondo in più)');
+  $('#scan-testo').disabled = true;
+  try {
+    if (!scan.ocr) {
+      const { createWorker } = await import('./vendor/tesseract.js');
+      scan.ocr = await createWorker('eng');
+    }
+    const { data } = await scan.ocr.recognize(sorgente);
+    const { righe, catno } = analizzaTesto(data.text || '');
+    if (!righe.length && !catno.length) { statoScan('Non riesco a leggere scritte: avvicina il disco, con più luce, e riprova.'); return; }
+    $('#scan-righe').innerHTML = `<span class="muted">Tocca una scritta per cercarla:</span>` +
+      [...catno.map((c) => `<button type="button" class="scan-riga catno" data-q="${esc(c)}" data-tipo="catno">N. catalogo ${esc(c)}</button>`),
+        ...righe.map((r) => `<button type="button" class="scan-riga" data-q="${esc(r)}">${esc(r)}</button>`)].join('');
+    const q = catno[0] || righe.slice(0, 2).join(' ');
+    $('#scan-q').value = q;
+    statoScan(catno.length ? `Ho letto il numero di catalogo ${catno[0]}: lo cerco su Discogs.` : 'Ho letto queste scritte: le cerco su Discogs (puoi correggerle).');
+    cercaScan(q, catno.length ? 'catno' : 'testo');
+  } catch (e) {
+    statoScan(`Lettura del testo non riuscita: ${errText(e)}`);
+  } finally {
+    $('#scan-testo').disabled = false;
+  }
+}
+function fotogramma() {
+  const v = $('#scan-video'), c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  return c;
+}
+async function chiamaDiscogsScan(body) {
+  const { data, error } = await sb.functions.invoke('discogs-collezione', { body });
+  if (error) throw new Error('Discogs non risponde: riprova tra poco.');
+  if (data?.errore) throw new Error(data.messaggio || data.errore);
+  return data;
+}
+/** tipo: 'barcode' | 'catno' | 'testo' (se manca lo capisco dal testo) */
+async function cercaScan(q, tipo) {
+  q = String(q || '').trim();
+  if (!q) return;
+  const cifre = q.replace(/[\s-]/g, '');
+  tipo ??= /^\d{8,14}$/.test(cifre) ? 'barcode' : (/\d/.test(q) && /[a-z]/i.test(q) && q.length <= 20 && q.split(' ').length <= 3) ? 'catno' : 'testo';
+  $('#scan-risultati').innerHTML = '<p class="muted">Cerco su Discogs…</p>';
+  try {
+    let j = await chiamaDiscogsScan({ azione: 'cerca', ...(tipo === 'barcode' ? { barcode: cifre } : tipo === 'catno' ? { catno: q } : { testo: q }) });
+    if (!j.risultati.length && tipo !== 'testo') j = await chiamaDiscogsScan({ azione: 'cerca', testo: q }); // riprovo come testo libero
+    scan.risultati = j.risultati;
+    $('#scan-risultati').innerHTML = j.risultati.length
+      ? `<p class="muted">${j.totale > j.risultati.length ? `Le prime ${j.risultati.length} di ${j.totale} edizioni` : `${j.risultati.length} ${j.risultati.length === 1 ? 'edizione trovata' : 'edizioni trovate'}`}: scegli la tua.</p>` +
+        j.risultati.map((x, i) => `<button type="button" class="scan-ris" data-i="${i}">
+          ${x.copertina ? `<img src="${esc(x.copertina)}" alt="" loading="lazy">` : '<span class="dop-nocop"></span>'}
+          <span><b>${esc(x.artista)}</b> – ${esc(x.titolo)}<br><span class="muted">${esc([x.paese, x.anno, x.formato].filter(Boolean).join(' · '))}<br>${esc([x.etichetta, x.catno].filter(Boolean).join(' · '))}</span></span></button>`).join('')
+      : `<p class="muted">Nessuna edizione trovata su Discogs per “${esc(q)}”. Prova un’altra scritta o scrivi artista e titolo.</p>`;
+  } catch (e) {
+    $('#scan-risultati').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+  }
+}
+/** Riempie il modulo con l'edizione scelta (se modifichi un disco, solo i campi vuoti) */
+async function usaEdizioneScan(x) {
+  $('#scan-risultati').innerHTML = '<p class="muted">Prendo i dati dell’edizione da Discogs…</p>';
+  try {
+    const r = await chiamaDiscogsScan({ azione: 'release', release: x.release });
+    const solo = !!editingDisco;
+    const metti = (campo, valore) => {
+      if (valore == null || valore === '') return;
+      if (solo && fd[campo].value.trim()) return;
+      fd[campo].value = valore;
+    };
+    metti('artista', r.artista); metti('titolo', r.titolo); metti('anno', r.anno);
+    metti('etichetta', r.etichetta); metti('numero_catalogo', r.catno); metti('genere', r.genere); metti('stampa', r.stampa);
+    if (r.formati?.length) fd.formato.value = solo ? ordinaFormati([...new Set([...formatiDi(fd.formato.value), ...r.formati])]).join(', ') : r.formati.join(', ');
+    if (r.tracce?.length) metti('tracce', tracceTesto(r.tracce));
+    const haCopertina = newCoverBlob || (editingDisco?.copertina_path && !removeCover);
+    if (r.copertina && !haCopertina) {
+      const { data } = await sb.functions.invoke('discogs-collezione', { body: { azione: 'copertina', url: r.copertina } });
+      if (data instanceof Blob) {
+        newCoverBlob = await resizeImage(data, 800);
+        removeCover = false;
+        setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
+        $('#cover-remove').hidden = false;
+      }
+    }
+    chiudiScan();
+    toast('Dati presi da Discogs: controlla (condizioni, prezzo…) e premi Salva.');
+  } catch (e) {
+    $('#scan-risultati').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+  }
+}
+function chiudiScan() { fermaCamera(); $('#dlg-scan').close(); }
+
+$('#scan-apri').addEventListener('click', () => {
+  scan.ultimo = ''; scan.risultati = [];
+  $('#scan-q').value = ''; $('#scan-righe').innerHTML = ''; $('#scan-risultati').innerHTML = '';
+  statoScan('Accendo la fotocamera…');
+  $('#dlg-scan').showModal();
+  avviaCamera();
+});
+$('#scan-chiudi').addEventListener('click', chiudiScan);
+$('#dlg-scan').addEventListener('close', fermaCamera);
+$('#scan-testo').addEventListener('click', () => {
+  if (!scan.stream) { $('#scan-foto').click(); return; } // senza fotocamera: da una foto
+  leggiTestoImmagine(fotogramma());
+});
+$('#scan-foto').addEventListener('change', async () => {
+  const f = $('#scan-foto').files[0];
+  if (!f) return;
+  $('#scan-foto').value = '';
+  statoScan('Cerco il codice a barre nella foto…');
+  try {
+    const img = await createImageBitmap(f);
+    const lettore = await lettoreCodici().catch(() => null);
+    const [c] = lettore ? await lettore.detect(img).catch(() => []) : [];
+    if (c?.rawValue) { codiceTrovato(c.rawValue); return; }
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height; cv.getContext('2d').drawImage(img, 0, 0);
+    await leggiTestoImmagine(cv); // nessun codice a barre: leggo le scritte
+  } catch (e) {
+    statoScan(`Non riesco a leggere la foto: ${errText(e)}`);
+  }
+});
+$('#scan-righe').addEventListener('click', (e) => {
+  const b = e.target.closest('.scan-riga');
+  if (!b) return;
+  $('#scan-q').value = b.dataset.q;
+  cercaScan(b.dataset.q, b.dataset.tipo);
+});
+$('#scan-cerca').addEventListener('submit', (e) => { e.preventDefault(); cercaScan($('#scan-q').value); });
+$('#scan-risultati').addEventListener('click', (e) => {
+  const b = e.target.closest('.scan-ris');
+  if (b) usaEdizioneScan(scan.risultati[+b.dataset.i]);
+});

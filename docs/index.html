@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.17-16">
+<link rel="stylesheet" href="style.css?v=2026.12.17-17">
 </head>
 <body>
 
@@ -139,7 +139,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.17-16</p>
+  <p class="version">Versione 2026.12.17-17</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -189,6 +189,7 @@
         <span class="cover-src-tit">Copertina</span>
         <label class="file">Dal dispositivo <input type="file" id="cover-file" accept="image/*"></label>
         <button type="button" class="ghost" id="cover-search">Dal web (iTunes / MusicBrainz)</button>
+        <button type="button" class="ghost scan-btn" id="scan-apri" title="Riconosce il disco dal codice a barre o dal testo stampato e lo cerca su Discogs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v4M3 15v4M21 5v4M21 15v4M3 5h4M17 5h4M3 19h4M17 19h4M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Scansiona</button>
       </div>
       <button type="button" class="link" id="cover-remove" hidden>Rimuovi copertina</button>
     </div>
@@ -319,6 +320,25 @@
   </div>
 </dialog>
 
+<dialog id="dlg-scan">
+  <div class="import scan">
+    <h2>Scansiona il disco</h2>
+    <div class="scan-video" id="scan-video-box"><video id="scan-video" playsinline muted></video><div class="scan-mira"></div></div>
+    <p id="scan-stato" class="muted"></p>
+    <div class="scan-azioni">
+      <button type="button" class="ghost" id="scan-testo">Leggi il testo</button>
+      <label class="scan-file ghost">Usa una foto<input type="file" id="scan-foto" accept="image/*"></label>
+    </div>
+    <div id="scan-righe" class="scan-righe"></div>
+    <form id="scan-cerca" class="scan-cerca">
+      <input id="scan-q" autocomplete="off" placeholder="Codice a barre, n. catalogo o artista e titolo">
+      <button type="submit" class="primary">Cerca</button>
+    </form>
+    <div id="scan-risultati" class="scan-risultati"></div>
+    <div class="actions"><span class="spacer"></span><button type="button" class="ghost" id="scan-chiudi">Chiudi</button></div>
+  </div>
+</dialog>
+
 <!-- ============ Dialog concerto (modifica) ============ -->
 <dialog id="dlg-concerto">
   <form id="form-concerto" method="dialog">
@@ -345,6 +365,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.17-16"></script>
+<script type="module" src="app.js?v=2026.12.17-17"></script>
 </body>
 </html>

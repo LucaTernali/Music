@@ -5,6 +5,8 @@
 //                                   formati:[…], etichetta, catno, genere, copertina, condizioni, note }] }
 //  { azione:'tracce', release } → tracce e stampa di un'edizione:
 //                                 { tracce:[{ n, titolo, durata? }], stampa:'1ª stampa inglese (1973)', genere }
+//  { azione:'cerca', barcode | catno | testo } → edizioni trovate (per "Scansiona" in Aggiungi disco)
+//  { azione:'release', release }  → tutti i dati di un'edizione (artista, titolo, formati, tracce, stampa, copertina…)
 //  { azione:'copertina', url }  → l'immagine della copertina (solo dai server di Discogs)
 //
 // Discogs permette circa 60 richieste al minuto: l'app chiama una volta al secondo.
@@ -184,6 +186,41 @@ async function tracce(chiave: string, release: number) {
   return { tracce: lista, stampa: await stampa(chiave, j), genere: j.genres?.[0] ?? null, stile: j.styles?.[0] ?? null };
 }
 
+/** Cerca edizioni su Discogs: per codice a barre, numero di catalogo o testo libero */
+async function cerca(chiave: string, q: any) {
+  const p = new URLSearchParams({ type: 'release', per_page: '25' });
+  if (q.barcode) p.set('barcode', String(q.barcode).replace(/\D/g, ''));
+  else if (q.catno) p.set('catno', String(q.catno).trim());
+  else p.set('q', String(q.testo ?? '').trim().slice(0, 200));
+  const j = await discogs(`/database/search?${p}`, chiave);
+  const risultati = (j?.results ?? []).map((x: any) => {
+    const [art, ...tit] = String(x.title ?? '').split(' - ');
+    return {
+      release: x.id, artista: senzaNumero(art), titolo: tit.join(' - ').trim() || art,
+      anno: Number(x.year) || null, paese: x.country ?? '', formato: (x.format ?? []).join(', '),
+      etichetta: senzaNumero(x.label?.[0] ?? ''), catno: x.catno && x.catno !== 'none' ? x.catno : '', copertina: x.thumb || null,
+    };
+  });
+  return { risultati, totale: j?.pagination?.items ?? risultati.length };
+}
+
+/** Tutti i dati di un'edizione, pronti per il modulo "Aggiungi disco" */
+async function release(chiave: string, id: number) {
+  const j = await discogs(`/releases/${id}`, chiave);
+  if (!j) return { errore: 'non_trovato', messaggio: 'Edizione non trovata su Discogs.' };
+  const t = await tracce(chiave, id).catch(() => ({ tracce: [] } as any));
+  const img = (j.images ?? []).find((i: any) => i.type === 'primary') ?? j.images?.[0];
+  const anno = Number(j.year);
+  return {
+    release: j.id, artista: artisti(j.artists), titolo: String(j.title ?? '').trim(),
+    anno: anno >= 1880 && anno <= 2100 ? anno : null, formati: formati(j.formats),
+    etichetta: senzaNumero(j.labels?.[0]?.name ?? '') || null,
+    catno: j.labels?.[0]?.catno && j.labels[0].catno !== 'none' ? String(j.labels[0].catno) : null,
+    genere: j.genres?.[0] ?? null, copertina: img?.uri || img?.uri150 || null,
+    tracce: t.tracce ?? [], stampa: t.stampa ?? null, url: j.uri ?? null,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   let q: any;
@@ -193,6 +230,8 @@ Deno.serve(async (req) => {
   try {
     if (q.azione === 'pagina') return risposta(await pagina(chiave, Math.max(1, Number(q.pagina) || 1)));
     if (q.azione === 'tracce') return risposta(await tracce(chiave, Number(q.release)));
+    if (q.azione === 'cerca') return risposta(await cerca(chiave, q));
+    if (q.azione === 'release') return risposta(await release(chiave, Number(q.release)));
     if (q.azione === 'copertina') {
       const u = new URL(String(q.url ?? ''));
       if (u.protocol !== 'https:' || !/(^|\.)discogs\.com$/.test(u.hostname)) return risposta({ errore: 'richiesta' }, 400);

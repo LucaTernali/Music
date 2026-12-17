@@ -449,3 +449,31 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
 .import #dop-stato{margin:0}
 .dop-nome select{min-height:0;height:34px;padding-block:0;font-size:14px}
 .solo-stretto{display:none}@media(max-width:600px){.solo-stretto{display:inline}}
+/* Scansiona */
+.scan-btn{display:inline-flex;align-items:center;gap:6px}
+.scan-btn svg{width:20px;height:20px}
+#dlg-scan{width:min(560px,96vw)}
+.scan-video{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3}
+.scan-video video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-mira{position:absolute;inset:28% 12%;border:2px solid #fff;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
+.import #scan-stato{margin:0;font-size:14px}
+.scan-azioni{display:flex;gap:8px;flex-wrap:wrap}
+.scan-righe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.scan-riga{border:1px solid var(--line);border-radius:999px;padding:4px 10px;min-height:0;font-size:13px;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+.scan-riga.catno{border-color:var(--red);color:var(--red-ink);font-weight:600}
+.scan-cerca{display:flex;gap:8px}
+.scan-cerca input{flex:1;min-width:0}
+.scan-risultati{display:grid;gap:6px;max-height:40vh;overflow:auto;align-content:start}
+.scan-risultati p{margin:0}
+.scan-ris{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:transparent;color:var(--ink);cursor:pointer;font-size:14px;min-height:0}
+.scan-ris:hover{border-color:var(--red)}
+.scan-ris img,.scan-ris .dop-nocop{width:52px;height:52px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+#dlg-scan .import{max-height:94vh;overflow:auto}
+#dlg-scan form.scan-cerca{padding:0;display:flex;gap:8px}
+.scan-file{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:10px;font-weight:600;cursor:pointer;color:var(--ink)}
+.scan-file input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.scan-video{aspect-ratio:16/10;max-height:38vh;width:100%}
+.scan-video{aspect-ratio:auto;height:min(36vh,52vw);max-height:none;flex:none}
+.scan-video video{position:absolute;inset:0}
+.scan-ris{font-weight:400}
+.scan-ris .muted{font-size:13px}
