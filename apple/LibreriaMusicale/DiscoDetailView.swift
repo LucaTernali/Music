@@ -117,7 +117,7 @@ struct DiscoDetailView: View {
                 .padding(.bottom, 6)
             Divider()
             let campi = [
-                Campo(nome: "Stampa", valore: d.stampa),
+                Campo(nome: "Edizione", valore: d.stampa),
                 Campo(nome: "Stato", valore: d.stato),
                 Campo(nome: "Etichetta", valore: d.etichetta),
                 Campo(nome: "N. catalogo", valore: d.numeroCatalogo),

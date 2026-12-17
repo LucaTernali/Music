@@ -39,7 +39,7 @@ struct DiscoTabella: View {
         Colonna(titolo: "Anno", larghezza: 58) { $0.anno.map { String($0) } ?? "" },
         Colonna(titolo: "Genere", larghezza: 140) { $0.genere ?? "" },
         Colonna(titolo: "Formato", larghezza: 96) { $0.formato },
-        Colonna(titolo: "Stampa", larghezza: 170) { $0.stampa ?? "" },
+        Colonna(titolo: "Edizione", larghezza: 170) { $0.stampa ?? "" },
         Colonna(titolo: "Etichetta", larghezza: 130) { $0.etichetta ?? "" },
         Colonna(titolo: "Stato", larghezza: 96) { $0.stato },
         Colonna(titolo: "Nuovo/Usato", larghezza: 122) { $0.statoAcquisto ?? "" },

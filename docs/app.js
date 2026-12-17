@@ -136,7 +136,7 @@ mostraTema();
 // con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
-  ['stampa', 'Stampa'], ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
+  ['stampa', 'Edizione'], ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
   ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'],
   ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'], ['annotazioni', 'Note'], ['file_copertina', 'File copertina'],
@@ -466,7 +466,7 @@ function viewDisco(d) {
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
   ].join('');
   const campi = [
-    ['Stampa', d.stampa], ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
+    ['Edizione', d.stampa], ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
     ['Acquistato il', fmtData(d.data_acquisto)], ['Prezzo acquisto', fmtPrezzo(d.prezzo)],
     ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)], ['Comprato', d.stato_acquisto],
   ].filter(([, v]) => v);
@@ -969,7 +969,7 @@ function mostraDati(nuovaScelta = true) {
     prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzi?.[condPrezzo] ?? dc.prezzo) : '',
     tracce: tc?.stato === 'ok' ? tracceTesto(tc.tracce) : '',
   };
-  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', stampa: 'Stampa', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs', tracce: 'Tracce' };
+  const nomi = { titolo: 'Titolo', anno: 'Anno', etichetta: 'Etichetta', numero_catalogo: 'N. catalogo', formato: 'Formato', stampa: 'Edizione', genere: 'Genere', prezzo_discogs: 'Prezzo stimato Discogs', tracce: 'Tracce' };
   const righe = Object.entries(v).filter(([, x]) => x).map(([k, x]) => {
     const ora = fd[k].value.trim();
     const uguale = ora === String(x);
@@ -1387,7 +1387,7 @@ function riepilogoImport() {
   const lista = (titolo, el, fn, aperta) => (el.length ? `<details${aperta ? ' open' : ''}><summary>${titolo} (${el.length})</summary><ul>${el.map(fn).join('')}</ul></details>` : '');
   $('#imp-riepilogo').innerHTML =
     lista('Nuovi da aggiungere', nuovi, (x) => voce(x, x.formati.join(', ')), true) +
-    lista('Già presenti: da completare', agg, (x) => voce(x, [x.mancanti.length ? `+ ${x.mancanti.join(', ')}` : '', x.senzaTracce ? '+ tracce' : '', x.senzaStampa ? '+ stampa' : ''].filter(Boolean).join(' · ')), true) +
+    lista('Già presenti: da completare', agg, (x) => voce(x, [x.mancanti.length ? `+ ${x.mancanti.join(', ')}` : '', x.senzaTracce ? '+ tracce' : '', x.senzaStampa ? '+ edizione' : ''].filter(Boolean).join(' · ')), true) +
     lista('Già presenti e completi', pres, (x) => voce(x), false);
   return { nuovi: nuovi.length, agg: agg.length, pres: pres.length };
 }
