@@ -108,6 +108,7 @@ struct DischiView: View {
                              ? "Dischi (\(filtered.count) di \(store.dischi.count))"
                              : "Dischi (\(store.dischi.count))")
             .searchable(text: $search, prompt: "Artista, titolo, etichetta, note…")
+            .barraConLogo()
             .refreshable { await store.loadAll() }
             .toolbar {
                 ToolbarItem {

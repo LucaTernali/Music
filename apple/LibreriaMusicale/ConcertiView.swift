@@ -34,6 +34,7 @@ struct ConcertiView: View {
                 }
             }
             .navigationTitle("Concerti")
+            .barraConLogo()
             .refreshable { await store.loadAll() }
             .toolbar {
                 ToolbarItem {

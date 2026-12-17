@@ -4,6 +4,37 @@ extension Color {
     static let vinile = Color(red: 0.843, green: 0.149, blue: 0.239) // #d7263d, come la web app
 }
 
+/// Logo "Music" (Assets.xcassets/Logo), come nel sito.
+struct LogoMusic: View {
+    var altezza: CGFloat = 36
+    var body: some View {
+        Image("Logo")
+            .resizable()
+            .scaledToFit()
+            .frame(height: altezza)
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            .accessibilityLabel("Libreria musicale")
+    }
+}
+
+/// Mostra il logo al centro della barra in alto.
+struct BarraConLogo: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .principal) {
+                #if os(macOS)
+                LogoMusic(altezza: 30)
+                #else
+                LogoMusic(altezza: 38)
+                #endif
+            }
+        }
+    }
+}
+extension View {
+    func barraConLogo() -> some View { modifier(BarraConLogo()) }
+}
+
 @main
 struct LibreriaMusicaleApp: App {
     @State private var store = Store()
@@ -70,9 +101,7 @@ struct LoginView: View {
         ZStack {
             Color.vinile.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: "record.circle.fill")
-                    .font(.system(size: 64))
-                    .foregroundStyle(Color.white, Color.black)
+                LogoMusic(altezza: 110)
                 Text("Libreria musicale").font(.largeTitle.bold())
                 Text("La tua collezione di dischi e i tuoi concerti, su tutti i dispositivi.")
                     .foregroundStyle(.secondary)
