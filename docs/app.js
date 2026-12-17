@@ -806,6 +806,21 @@ async function ascoltaSpotify(d, traccia) {
       if (pagina?.uri) setTimeout(() => apriAppSpotify(pagina.uri, pagina.url), 300);
       return;
     }
+    if (data?.errore === 'nessun_dispositivo') {
+      // Spotify è chiuso o "addormentato": lo apro sull'album e ritento finché è pronto (fino a ~15 secondi)
+      chiudi();
+      const pagina = L?.album ?? tr;
+      if (pagina?.uri) apriAppSpotify(pagina.uri, pagina.url);
+      toast('Apro Spotify: la musica parte appena è pronto…');
+      for (let n = 0; n < 10; n++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const { data: d2 } = await sb.functions.invoke('spotify-link', { body: corpo }).catch(() => ({ data: null }));
+        if (d2?.ok) { toast(`▶ In riproduzione${d2.dispositivo ? ` su ${d2.dispositivo}` : ''}`); mostraInfoAscolta(); return; }
+        if (d2?.errore && d2.errore !== 'nessun_dispositivo') { if (d2.messaggio) toast(d2.messaggio); return; }
+      }
+      toast('Spotify non è pronto: premi di nuovo ▶ quando si è aperto.');
+      return;
+    }
     if (data?.errore === 'non_collegato') { spotify.utente = null; aggiornaStreaming(); }
     if (data?.messaggio) toast(data.messaggio);
   }
