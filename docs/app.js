@@ -2273,7 +2273,7 @@ $('#dop-chiudi').addEventListener('click', () => { if (!dop.inCorso) $('#dlg-dop
 // 2) senza codice (dischi vecchi): "Leggi il testo" legge le scritte di etichetta, retro o copertina
 //    e cerca il numero di catalogo (es. "SHVL 804") o artista e titolo
 // 3) si sceglie l'edizione tra quelle trovate su Discogs e il modulo si riempie da solo
-const scan = { stream: null, timer: null, lettore: null, ultimo: '', ocr: null, risultati: [] };
+const scan = { stream: null, timer: null, lettore: null, ultimo: '', ocr: null, risultati: [], fotoIA: false };
 async function lettoreCodici() {
   if (!scan.lettore) {
     let BD = 'BarcodeDetector' in window ? window.BarcodeDetector : null;
@@ -2306,7 +2306,7 @@ async function avviaCamera() {
   const v = $('#scan-video');
   v.srcObject = scan.stream;
   await v.play().catch(() => {});
-  statoScan('Inquadra il codice a barre sul retro del disco. Se non c’è, inquadra l’etichetta o il retro e premi “Leggi il testo”.');
+  statoScan('Inquadra il codice a barre sul retro del disco. Se non c’è, inquadra la copertina e premi “Riconosci copertina (IA)”, oppure inquadra l’etichetta o il retro e premi “Leggi il testo”.');
   const lettore = await lettoreCodici().catch(() => null);
   if (!lettore) { statoScan('La lettura del codice a barre non è disponibile: usa “Leggi il testo” o scrivi il codice.'); return; }
   let occupato = false;
@@ -2417,6 +2417,36 @@ async function leggiTestoImmagine(sorgente) {
     $('#scan-testo').disabled = false;
   }
 }
+/** Riconosci copertina (IA): la foto va alla funzione "riconosci-copertina" (Claude), poi cerco su Discogs */
+function jpegBase64(sorgente, lato = 1024) {
+  const w = sorgente.videoWidth || sorgente.width, h = sorgente.videoHeight || sorgente.height;
+  const k = Math.min(1, lato / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(sorgente, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+async function riconosciCopertinaIA(sorgente) {
+  statoScan('Riconosco la copertina con l’IA…');
+  $('#scan-ia').disabled = true;
+  try {
+    const { data, error } = await sb.functions.invoke('riconosci-copertina', { body: { immagine: jpegBase64(sorgente) } });
+    if (error) throw new Error('Il riconoscimento non risponde: riprova tra poco.');
+    if (data?.errore) throw new Error(data.messaggio || data.errore);
+    if (!data.titolo && !data.artista) {
+      statoScan('L’IA non ha riconosciuto questo disco: prova con più luce e la copertina intera nell’inquadratura, oppure scrivi artista e titolo qui sotto.');
+      return;
+    }
+    const q = [data.artista, data.titolo].filter(Boolean).join(' ');
+    $('#scan-q').value = q;
+    statoScan(`L’IA dice: ${[data.artista, data.titolo].filter(Boolean).join(' – ')}${data.anno ? ` (${data.anno})` : ''}${data.sicurezza === 'bassa' ? ' – non ne è sicura' : ''}. Cerco le edizioni su Discogs.`);
+    cercaScan(q, 'testo');
+  } catch (e) {
+    statoScan(`Riconoscimento non riuscito: ${errText(e)}`);
+  } finally {
+    $('#scan-ia').disabled = false;
+  }
+}
 function fotogramma() {
   const v = $('#scan-video'), c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
@@ -2487,7 +2517,7 @@ function chiudiScan() { fermaCamera(); $('#dlg-scan').close(); }
 function modoElencoScan(si) {
   if (si) fermaCamera();
   $('#scan-video-box').hidden = si;
-  $('#scan-testo').hidden = si; $('#scan-foto').closest('label').hidden = si;
+  $('#scan-testo').hidden = si; $('#scan-ia').hidden = si; $('#scan-foto').closest('label').hidden = si;
   $('#scan-ancora').hidden = !si;
   $('#scan-righe').hidden = si && !$('#scan-righe').children.length;
 }
@@ -2513,10 +2543,20 @@ $('#scan-testo').addEventListener('click', () => {
   if (!scan.stream) { $('#scan-foto').click(); return; } // senza fotocamera: da una foto
   leggiTestoImmagine(fotogramma());
 });
+$('#scan-ia').addEventListener('click', () => {
+  if (!scan.stream) { $('#scan-foto').click(); scan.fotoIA = true; return; } // senza fotocamera: da una foto
+  riconosciCopertinaIA(fotogramma());
+});
+$('#scan-foto').closest('label').addEventListener('click', () => { scan.fotoIA = false; });
 $('#scan-foto').addEventListener('change', async () => {
   const f = $('#scan-foto').files[0];
   if (!f) return;
   $('#scan-foto').value = '';
+  if (scan.fotoIA) {
+    scan.fotoIA = false;
+    try { await riconosciCopertinaIA(await createImageBitmap(f)); } catch (e) { statoScan(`Non riesco a leggere la foto: ${errText(e)}`); }
+    return;
+  }
   statoScan('Cerco il codice a barre nella foto…');
   try {
     const img = await createImageBitmap(f);
