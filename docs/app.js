@@ -161,7 +161,8 @@ function safeName(s) {
   return s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'disco';
 }
 
-$('#backup').addEventListener('click', async () => {
+/** Scarica il Backup; true se è riuscito (serve anche prima di "Sostituisci tutto") */
+async function scaricaBackup() {
   const btn = $('#backup');
   btn.disabled = true;
   try {
@@ -210,10 +211,13 @@ $('#backup').addEventListener('click', async () => {
     toast(mancanti ? `Backup scaricato (${mancanti} copertine non trovate)` : `Backup scaricato: ${righe.length} ${righe.length === 1 ? 'disco' : 'dischi'}, ${c.data.length} ${c.data.length === 1 ? 'concerto' : 'concerti'}`);
   } catch (err) {
     toast('Backup non riuscito: ' + errText(err));
+    return false;
   } finally {
     btn.disabled = false;
   }
-});
+  return true;
+}
+$('#backup').addEventListener('click', () => scaricaBackup());
 
 sb.auth.onAuthStateChange((_event, session) => {
   const newUser = session?.user ?? null;
@@ -1716,13 +1720,14 @@ function statoLib(testo, fatti, totale) {
 }
 
 async function leggiFileLib(file) {
-  lib.dischi = []; lib.concerti = []; lib.zip = null; lib.scartati = []; lib.colonne = [];
+  lib.dischi = []; lib.concerti = []; lib.zip = null; lib.scartati = []; lib.colonne = []; lib.haDischi = false; lib.haConcerti = false;
   const nome = file.name.toLowerCase();
   let grezziD = [], grezziC = [];
   const daCSV = (testo, tipo, etichetta) => {
     const x = righeDaCSV(testo, tipo);
     lib.colonne.push({ file: etichetta, tipo: x.tipo, usate: x.usate, ignorate: x.ignorate });
     (x.tipo === 'dischi' ? grezziD : grezziC).push(...x.righe);
+    if (x.tipo === 'dischi') lib.haDischi = true; else lib.haConcerti = true;
   };
   if (nome.endsWith('.zip') || file.type === 'application/zip') {
     const { default: JSZip } = await import('./vendor/jszip.js');
@@ -1732,6 +1737,7 @@ async function leggiFileLib(file) {
     if (json) {
       const j = JSON.parse(await json.async('string'));
       grezziD = j.dischi ?? []; grezziC = j.concerti ?? [];
+      lib.haDischi = Array.isArray(j.dischi); lib.haConcerti = Array.isArray(j.concerti);
       lib.origine = `Backup${j.creato ? ` del ${new Date(j.creato).toLocaleDateString('it-IT')}` : ''}`;
     } else {
       const csv = zip.file(/\.csv$/i);
@@ -1742,6 +1748,7 @@ async function leggiFileLib(file) {
   } else if (nome.endsWith('.json')) {
     const j = JSON.parse(await file.text());
     grezziD = Array.isArray(j) ? j : j.dischi ?? []; grezziC = j.concerti ?? [];
+    lib.haDischi = Array.isArray(j) || Array.isArray(j.dischi); lib.haConcerti = Array.isArray(j.concerti);
     lib.origine = 'File backup.json (senza copertine)';
   } else {
     daCSV(await file.text(), null, file.name);
@@ -1792,6 +1799,38 @@ async function leggiFileLib(file) {
 }
 const copertinaZip = (path) => (lib.zip && path ? lib.zip.file(path) : null);
 
+const modoLib = () => document.querySelector('input[name="lib-modo"]:checked')?.value ?? 'completa';
+const nDischi = (n) => `${n} ${n === 1 ? 'disco' : 'dischi'}`, nConcerti = (n) => `${n} ${n === 1 ? 'concerto' : 'concerti'}`;
+function riepilogoSostituisci() {
+  const D = lib.dischi, C = lib.concerti;
+  const conCop = D.filter((x) => copertinaZip(x.file_copertina)).length;
+  const voce = (a, b, extra = '') => `<li><b>${esc(a)}</b> – ${esc(b)} <span class="muted">${esc(extra)}</span></li>`;
+  const lista = (titolo, el, fn, aperta) => (el.length ? `<details${aperta ? ' open' : ''}><summary>${titolo} (${el.length})</summary><ul>${el.map(fn).join('')}</ul></details>` : '');
+  const dataIt = (s) => new Date(s + 'T12:00').toLocaleDateString('it-IT');
+  const via = [lib.haDischi ? `<b>${nDischi(dischi.length)}</b>` : '', lib.haConcerti ? `<b>${nConcerti(concerti.length)}</b>` : ''].filter(Boolean).join(' e ');
+  const su = [lib.haDischi ? `${nDischi(D.length)}${conCop ? ` (${conCop} con copertina)` : ''}` : '', lib.haConcerti ? `${nConcerti(C.length)}` : ''].filter(Boolean).join(' e ');
+  const resta = !lib.haConcerti && concerti.length ? ' I concerti non sono nel file e restano come sono.' : !lib.haDischi && dischi.length ? ' I dischi non sono nel file e restano come sono.' : '';
+  const senzaCop = lib.haDischi && !lib.zip && dischi.some((d) => d.copertina_path) ? ' <b>Attenzione:</b> questo file non contiene copertine, quindi le copertine attuali andranno perse.' : '';
+  $('#lib-riepilogo').innerHTML = `<p class="lib-avviso">Elimino ${via || 'niente'} presenti ora e carico ${su || 'niente'} dal file.${resta}${senzaCop}</p>` +
+    lista('Dischi che verranno caricati', D, (x) => voce(x.artista, x.titolo, x.formati.join(', ')), false) +
+    lista('Concerti che verranno caricati', C, (x) => voce(x.artista, dataIt(x.data), x.luogo || x.citta || ''), false) +
+    lista('Righe scartate', lib.scartati.map((t) => ({ t })), (x) => `<li class="muted">${esc(x.t)}</li>`, false);
+  return D.length + C.length + (lib.haDischi ? dischi.length : 0) + (lib.haConcerti ? concerti.length : 0);
+}
+/** Ridisegna il riepilogo e il pulsante secondo la modalità scelta */
+function aggiornaLib() {
+  $('#lib-conferma').hidden = true; lib.confermato = false;
+  const via = $('#lib-via');
+  via.classList.remove('rischio');
+  if (modoLib() === 'sostituisci') {
+    const n = riepilogoSostituisci();
+    via.hidden = !n; via.textContent = 'Sostituisci tutto…';
+  } else {
+    const n = riepilogoLib();
+    const tot = n.nD + n.aD + n.nC + n.aC;
+    via.hidden = !tot; via.textContent = `Importa (${tot})`;
+  }
+}
 function riepilogoLib() {
   const D = lib.dischi, C = lib.concerti;
   const da = (x) => Object.keys(x.mod).length || (x.esistente && x.copertina);
@@ -1827,19 +1866,22 @@ $('#lib-file').addEventListener('change', async () => {
   const file = $('#lib-file').files[0];
   if (!file) return;
   $('#lib-riepilogo').innerHTML = ''; $('#lib-via').hidden = true; $('#lib-altro').hidden = false;
+  $('#lib-modo').hidden = true; $('#lib-conferma').hidden = true;
   $('#lib-chiudi').textContent = 'Chiudi';
   if (!$('#dlg-libreria').open) $('#dlg-libreria').showModal();
   statoLib(`Leggo ${file.name}…`);
   try {
     await leggiFileLib(file);
+    document.querySelector('input[name="lib-modo"][value="completa"]').checked = true;
     const n = riepilogoLib();
     const tot = n.nD + n.aD + n.nC + n.aC;
     const parti = [];
-    if (lib.dischi.length) parti.push(`${lib.dischi.length} dischi (${n.nD} nuovi, ${n.aD} da completare, ${n.pD} già completi)`);
+    if (lib.dischi.length) parti.push(`${nDischi(lib.dischi.length)} (${n.nD} nuovi, ${n.aD} da completare, ${n.pD} già completi)`);
     if (lib.concerti.length) parti.push(`${lib.concerti.length} concerti (${n.nC} nuovi, ${n.aC} da completare, ${n.pC} già completi)`);
     statoLib(`${lib.origine}: ${parti.join(' e ') || 'nessun disco o concerto riconosciuto'}.` +
       (lib.scartati.length ? ` ${lib.scartati.length} righe scartate.` : '') + (tot ? '' : ' Non c’è niente da importare.'));
-    if (tot) { $('#lib-via').hidden = false; $('#lib-via').textContent = `Importa (${tot})`; }
+    $('#lib-modo').hidden = !(lib.dischi.length + lib.concerti.length);
+    aggiornaLib();
   } catch (e) {
     statoLib(`Non riesco a leggere il file: ${errText(e)}`);
   }
@@ -1861,12 +1903,25 @@ const rigaDisco = (x) => {
   return r;
 };
 
-$('#lib-via').addEventListener('click', async () => {
+$('#lib-modo').addEventListener('change', aggiornaLib);
+$('#lib-via').addEventListener('click', () => {
+  if (modoLib() !== 'sostituisci') return importaCompleta();
+  if (!lib.confermato) {
+    // seconda conferma
+    const via = [lib.haDischi ? `${nDischi(dischi.length)}` : '', lib.haConcerti ? `${nConcerti(concerti.length)}` : ''].filter(Boolean).join(' e ');
+    $('#lib-conferma-testo').innerHTML = `<b>Sei sicuro?</b> Verranno eliminati definitivamente ${esc(via)} presenti ora, compresi prezzi, note, tracce e copertine, e sostituiti con quelli del file. Non si può annullare.`;
+    $('#lib-conferma').hidden = false; lib.confermato = true;
+    $('#lib-via').textContent = 'Sì, elimina e sostituisci'; $('#lib-via').classList.add('rischio');
+    return;
+  }
+  importaSostituisci();
+});
+async function importaCompleta() {
   const lavoroD = lib.dischi.filter((x) => !x.esistente || Object.keys(x.mod).length || x.copertina);
   const lavoroC = lib.concerti.filter((x) => !x.esistente || Object.keys(x.mod).length);
   const tot = lavoroD.length + lavoroC.length;
   lib.inCorso = true; lib.stop = false;
-  $('#lib-via').hidden = true; $('#lib-altro').hidden = true;
+  $('#lib-via').hidden = true; $('#lib-altro').hidden = true; $('#lib-modo').hidden = true;
   $('#lib-chiudi').textContent = 'Interrompi';
   let fatti = 0, aggiunti = 0, completati = 0;
   const errori = [];
@@ -1926,7 +1981,86 @@ $('#lib-via').addEventListener('click', async () => {
       ? `<details open><summary>Non riusciti (${errori.length})</summary><ul>${errori.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
     await loadAll();
   }
-});
+}
+
+/** Sostituisci tutto: prima carico i dati del file; solo se è andato tutto bene elimino quelli vecchi.
+ *  Se qualcosa non va (o premi Interrompi) tolgo quello che avevo caricato: i tuoi dati restano com'erano. */
+async function importaSostituisci() {
+  lib.inCorso = true; lib.stop = false;
+  $('#lib-via').hidden = true; $('#lib-altro').hidden = true; $('#lib-modo').hidden = true; $('#lib-conferma').hidden = true;
+  $('#lib-chiudi').textContent = 'Interrompi';
+  const nuoviD = [], nuoviC = [], copNuove = [];
+  let fine = '', errore = null;
+  try {
+    if ($('#lib-backup-prima').checked) {
+      statoLib('Scarico il Backup di quello che c’è ora…');
+      if (!(await scaricaBackup())) throw new Error('il Backup di sicurezza non è riuscito, quindi non ho eliminato niente');
+    }
+    // dati attuali, freschi dal database
+    const [vd, vc] = await Promise.all([
+      lib.haDischi ? sb.from('dischi').select('id,copertina_path') : { data: [] },
+      lib.haConcerti ? sb.from('concerti').select('id') : { data: [] },
+    ]);
+    if (vd.error || vc.error) throw vd.error || vc.error;
+    const tot = lib.dischi.length + lib.concerti.length;
+    let fatti = 0;
+    // 1) carico i dischi del file (a gruppi di 50)
+    for (let i = 0; i < lib.dischi.length; i += 50) {
+      if (lib.stop) throw new Error('interrotta');
+      const blocco = lib.dischi.slice(i, i + 50), righe = [];
+      for (const x of blocco) {
+        const r = rigaDisco(x);
+        if (copertinaZip(x.file_copertina)) { r.copertina_path = await caricaCopertinaZip(x.file_copertina); if (r.copertina_path) copNuove.push(r.copertina_path); }
+        righe.push(r);
+        statoLib(`Carico i dati del file… ${x.artista} – ${x.titolo}`, fatti, tot);
+      }
+      const { data, error } = await sb.from('dischi').insert(righe).select('id');
+      if (error) throw error;
+      nuoviD.push(...data.map((d) => d.id));
+      fatti += blocco.length; statoLib(`Carico i dati del file… ${fatti} di ${tot}`, fatti, tot);
+    }
+    if (lib.concerti.length) {
+      if (lib.stop) throw new Error('interrotta');
+      const righe = lib.concerti.map((x) => Object.fromEntries(CAMPI_CONCERTO.map((c) => [c, x[c] ?? null])));
+      const { data, error } = await sb.from('concerti').insert(righe).select('id');
+      if (error) throw error;
+      nuoviC.push(...data.map((d) => d.id));
+    }
+    // 2) tutto caricato: elimino i dati vecchi (da qui non si interrompe più)
+    $('#lib-chiudi').disabled = true;
+    statoLib('Elimino i dati vecchi…', tot, tot);
+    const aGruppi = async (ids, tabella) => {
+      for (let i = 0; i < ids.length; i += 200) {
+        const { error } = await sb.from(tabella).delete().in('id', ids.slice(i, i + 200));
+        if (error) throw error;
+      }
+    };
+    await aGruppi(vd.data.map((d) => d.id), 'dischi');
+    await aGruppi(vc.data.map((c) => c.id), 'concerti');
+    const vecchieCop = vd.data.map((d) => d.copertina_path).filter(Boolean);
+    for (let i = 0; i < vecchieCop.length; i += 100) await sb.storage.from('copertine').remove(vecchieCop.slice(i, i + 100));
+    fine = `Sostituzione finita: ora hai ${[lib.haDischi ? `${nDischi(nuoviD.length)}` : '', lib.haConcerti ? `${nConcerti(nuoviC.length)}` : ''].filter(Boolean).join(' e ')} presi dal file.`;
+  } catch (e) {
+    errore = e;
+    // annullo: tolgo quello che avevo caricato
+    if (nuoviD.length || nuoviC.length || copNuove.length) {
+      statoLib('Annullo e rimetto tutto com’era…');
+      for (let i = 0; i < nuoviD.length; i += 200) await sb.from('dischi').delete().in('id', nuoviD.slice(i, i + 200));
+      for (let i = 0; i < nuoviC.length; i += 200) await sb.from('concerti').delete().in('id', nuoviC.slice(i, i + 200));
+      for (let i = 0; i < copNuove.length; i += 100) await sb.storage.from('copertine').remove(copNuove.slice(i, i + 100));
+    }
+    fine = e.message === 'interrotta'
+      ? 'Sostituzione interrotta: non ho cambiato niente, i tuoi dati sono come prima.'
+      : `Sostituzione non riuscita (${errText(e)}). Non ho eliminato niente: i tuoi dati sono come prima.`;
+  } finally {
+    lib.inCorso = false; lib.confermato = false;
+    $('#lib-chiudi').disabled = false; $('#lib-chiudi').textContent = 'Chiudi'; $('#lib-altro').hidden = false;
+    $('#lib-via').classList.remove('rischio');
+    statoLib(fine, 1, 1);
+    if (!errore) $('#lib-riepilogo').innerHTML = '';
+    await loadAll();
+  }
+}
 $('#lib-chiudi').addEventListener('click', () => {
   if (lib.inCorso) { lib.stop = true; statoLib('Mi fermo dopo questo…'); return; }
   $('#dlg-libreria').close();

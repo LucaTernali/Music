@@ -429,3 +429,10 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
 .import #lib-stato{margin:0}
 /* Telefono: i pulsanti in alto vanno a capo invece di schiacciarsi */
 @media(max-width:600px){.head-actions{flex-wrap:wrap;justify-content:center;width:100%}.head-actions .theme-seg{flex:none}.head .head-actions .ghost{padding-inline:12px}}
+.lib-modo{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line, #ddd);border-radius:10px}
+.import .lib-modo .imp-opz{align-items:flex-start}
+.import .lib-modo .imp-opz input{margin-top:2px}
+.lib-conferma{padding:12px;border-radius:10px;background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid var(--red);display:grid;gap:8px}
+.lib-conferma p{margin:0}
+.lib-avviso{margin:0}
+#lib-via.rischio{background:#8f1022;border-color:#8f1022}
