@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.17-15">
+<link rel="stylesheet" href="style.css?v=2026.12.17-16">
 </head>
 <body>
 
@@ -58,6 +58,7 @@
         <button id="importa-libreria" class="ghost" title="Recupera dischi e concerti da un Backup (zip) o da un file CSV">Importa<span class="solo-largo"> libreria</span></button>
         <input type="file" id="lib-file" accept=".zip,.csv,.json,.txt,application/zip,text/csv" hidden>
         <button id="importa-discogs" class="ghost" title="Aggiunge i dischi della tua collezione Discogs"><span class="solo-largo">Importa da </span>Discogs</button>
+        <button id="unisci-doppioni" class="ghost" title="Trova i dischi inseriti due volte e li unisce in uno"><span class="solo-largo">Unisci doppioni</span><span class="solo-stretto">Doppioni</span></button>
         <button id="backup" class="ghost" title="Scarica un file zip con dischi, concerti e copertine">Backup</button>
         <button id="logout" class="ghost">Esci</button>
       </div>
@@ -138,7 +139,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.17-15</p>
+  <p class="version">Versione 2026.12.17-16</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -303,6 +304,21 @@
   </div>
 </dialog>
 
+<dialog id="dlg-doppioni">
+  <div class="import">
+    <h2>Unisci doppioni</h2>
+    <p id="dop-stato"></p>
+    <div id="dop-elenco"></div>
+    <label class="imp-opz" id="dop-backup-box" hidden><input type="checkbox" id="dop-backup" checked> Scarica prima un Backup di quello che c’è ora</label>
+    <div id="dop-conferma" class="lib-conferma" hidden><p id="dop-conferma-testo"></p></div>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost" id="dop-chiudi">Chiudi</button>
+      <button type="button" class="primary" id="dop-via" hidden>Unisci</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- ============ Dialog concerto (modifica) ============ -->
 <dialog id="dlg-concerto">
   <form id="form-concerto" method="dialog">
@@ -329,6 +345,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.17-15"></script>
+<script type="module" src="app.js?v=2026.12.17-16"></script>
 </body>
 </html>

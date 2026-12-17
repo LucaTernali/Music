@@ -2110,3 +2110,160 @@ $('#lib-chiudi').addEventListener('click', () => {
   if (lib.inCorso) { lib.stop = true; statoLib('Mi fermo dopo questo…'); return; }
   $('#dlg-libreria').close();
 });
+
+// ---------------- Unisci doppioni ----------------
+// Trova i dischi che sono probabilmente lo stesso album (anche con l'artista scritto male o il titolo
+// un po' diverso: "Unplugged" / "MTV Unplugged"). Per ogni gruppo scegli quale disco tenere e i nomi;
+// al disco tenuto si aggiungono i formati degli altri e si riempiono solo i campi vuoti, poi gli altri si eliminano.
+const dop = { gruppi: [], confermato: false, inCorso: false };
+function somiglianzaTesto(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let prec = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prec[j] + 1, cur[j - 1] + 1, prec[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prec = cur;
+  }
+  return 1 - prec[n] / Math.max(m, n);
+}
+const artistaNorm = (s) => normTxt(String(s || '').replace(/\s+\(\d+\)$/, '')).replace(/^the /, '').replace(/ and /g, ' ');
+const titoloNorm = (s) => normTxt(titoloPulito(s) || s).replace(/^the /, '');
+const NUMERALI = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|\d+|vol|volume|part|parte)$/;
+function stessoAlbum(a, b) {
+  const aa = artistaNorm(a.artista), ab = artistaNorm(b.artista);
+  if (!(aa === ab || somiglianzaTesto(aa, ab) >= 0.75 || (aa.length > 3 && ab.length > 3 && (aa.includes(ab) || ab.includes(aa))))) return false;
+  const ta = titoloNorm(a.titolo), tb = titoloNorm(b.titolo);
+  if (!ta || !tb) return false;
+  if (ta === tb || (Math.min(ta.length, tb.length) > 5 && somiglianzaTesto(ta, tb) >= 0.85)) {
+    // "Use Your Illusion I" e "II" non sono lo stesso album
+    const na = ta.split(' ').filter((w) => NUMERALI.test(w)).join(), nb = tb.split(' ').filter((w) => NUMERALI.test(w)).join();
+    return na === nb;
+  }
+  // un titolo contenuto nell'altro a parole intere ("Alchemy" / "Alchemy Dire Straits Live"),
+  // ma non se la differenza è solo un numero ("Led Zeppelin" / "Led Zeppelin II")
+  const [corto, lungo] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  if (corto.length < 4 || corto === aa || corto === ab || !` ${lungo} `.includes(` ${corto} `)) return false; // album omonimo: no
+  const extra = ` ${lungo} `.replace(` ${corto} `, ' ').trim().split(' ').filter(Boolean);
+  return extra.length > 0 && !extra.some((w) => NUMERALI.test(w));
+}
+const CAMPI_UNIONE = ['anno', 'genere', 'stampa', 'etichetta', 'numero_catalogo', 'stato_acquisto', 'condizioni', 'data_acquisto',
+  'prezzo', 'prezzo_amazon', 'prezzo_discogs', 'note', 'posizione', 'annotazioni', 'tracce', 'copertina_path'];
+const campiPieni = (d) => CAMPI_UNIONE.filter((c) => !vuoto(d[c])).length;
+function trovaDoppioni() {
+  const padre = dischi.map((_, i) => i);
+  const radice = (i) => (padre[i] === i ? i : (padre[i] = radice(padre[i])));
+  for (let i = 0; i < dischi.length; i++) for (let j = i + 1; j < dischi.length; j++) {
+    if (stessoAlbum(dischi[i], dischi[j])) padre[radice(j)] = radice(i);
+  }
+  const mappa = new Map();
+  dischi.forEach((d, i) => { const r = radice(i); if (!mappa.has(r)) mappa.set(r, []); mappa.get(r).push(d); });
+  return [...mappa.values()].filter((g) => g.length > 1).map((g) => {
+    // di partenza tengo il disco più completo (a parità, quello inserito per primo)
+    const ord = [...g].sort((a, b) => campiPieni(b) - campiPieni(a) || String(a.created_at).localeCompare(String(b.created_at)));
+    return { dischi: ord, tieni: ord[0].id, artista: ord[0].artista, titolo: ord[0].titolo, si: true };
+  });
+}
+/** Cosa diventa il disco tenuto: { mod, aggiunte:[…] } */
+function unione(g) {
+  const k = g.dischi.find((d) => d.id === g.tieni), altri = g.dischi.filter((d) => d.id !== g.tieni);
+  const mod = {}, aggiunte = [];
+  if (g.artista !== k.artista) { mod.artista = g.artista; aggiunte.push(`artista “${g.artista}”`); }
+  if (g.titolo !== k.titolo) { mod.titolo = g.titolo; aggiunte.push(`album “${g.titolo}”`); }
+  const formati = ordinaFormati([...new Set([k, ...altri].flatMap((d) => formatiDi(d.formato)))]);
+  const nuoviF = formati.filter((f) => !formatiDi(k.formato).includes(f));
+  if (nuoviF.length) { mod.formato = formati.join(', '); aggiunte.push(`+ ${nuoviF.join(', ')}`); }
+  for (const c of CAMPI_UNIONE) {
+    if (!vuoto(k[c])) continue;
+    const da = altri.find((d) => !vuoto(d[c]));
+    if (da) { mod[c] = da[c]; aggiunte.push(`+ ${c === 'copertina_path' ? 'copertina' : (NOMI_CAMPI[c] || c).toLowerCase()}`); }
+  }
+  return { k, altri, mod, aggiunte };
+}
+function mostraDoppioni() {
+  const opz = (valori, scelto) => [...new Set(valori)].map((v) => `<option${v === scelto ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  $('#dop-elenco').innerHTML = dop.gruppi.map((g, i) => {
+    const u = unione(g);
+    const art = new Set(g.dischi.map((d) => d.artista)), tit = new Set(g.dischi.map((d) => d.titolo));
+    return `<fieldset class="dop-gruppo${g.si ? '' : ' spento'}">
+      <label class="imp-opz dop-si"><input type="checkbox" data-g="${i}" data-a="si" ${g.si ? 'checked' : ''}> <b>Unisci questi ${g.dischi.length} dischi</b></label>
+      ${g.dischi.map((d) => {
+        const url = d.copertina_path && coverUrls.get(d.copertina_path);
+        return `<label class="imp-opz dop-disco"><input type="radio" name="dop-t-${i}" data-g="${i}" data-a="tieni" value="${esc(d.id)}" ${d.id === g.tieni ? 'checked' : ''}>
+          ${url ? `<img src="${esc(url)}" alt="">` : '<span class="dop-nocop"></span>'}
+          <span><b>${esc(d.artista)}</b> – ${esc(d.titolo)}<br><span class="muted">${esc([d.formato, d.anno, d.stampa, d.prezzo != null ? `${fmtEuro(d.prezzo)}` : ''].filter(Boolean).join(' · '))} · ${campiPieni(d)} campi compilati${d.id === g.tieni ? ' · <b>da tenere</b>' : ''}</span></span></label>`;
+      }).join('')}
+      ${art.size > 1 ? `<label class="dop-nome">Artista <select data-g="${i}" data-a="artista">${opz([...art], g.artista)}</select></label>` : ''}
+      ${tit.size > 1 ? `<label class="dop-nome">Album <select data-g="${i}" data-a="titolo">${opz([...tit], g.titolo)}</select></label>` : ''}
+      <p class="muted dop-esito">${u.aggiunte.length ? `Al disco tenuto: ${esc(u.aggiunte.join(' · '))}.` : 'Il disco tenuto ha già tutto.'} ${u.altri.length === 1 ? 'L’altro viene eliminato.' : `Gli altri ${u.altri.length} vengono eliminati.`}</p>
+    </fieldset>`;
+  }).join('');
+  const n = dop.gruppi.filter((g) => g.si).length;
+  $('#dop-via').hidden = !n; $('#dop-via').textContent = `Unisci (${n})`; $('#dop-via').classList.remove('rischio');
+  $('#dop-backup-box').hidden = !dop.gruppi.length;
+  $('#dop-conferma').hidden = true; dop.confermato = false;
+}
+const fmtEuro = (v) => `${Number(v).toFixed(2).replace('.', ',')} €`;
+
+$('#unisci-doppioni').addEventListener('click', () => {
+  if (dop.inCorso) { $('#dlg-doppioni').showModal(); return; }
+  dop.gruppi = trovaDoppioni();
+  $('#dop-chiudi').textContent = 'Chiudi';
+  $('#dop-stato').textContent = dop.gruppi.length
+    ? `Ho trovato ${dop.gruppi.length} ${dop.gruppi.length === 1 ? 'probabile doppione' : 'probabili doppioni'}. Controlla ogni gruppo: togli la spunta se non sono lo stesso album, e scegli quale disco tenere.`
+    : 'Non ho trovato doppioni: ogni album compare una volta sola.';
+  mostraDoppioni();
+  $('#dlg-doppioni').showModal();
+});
+$('#dop-elenco').addEventListener('change', (e) => {
+  const t = e.target, g = dop.gruppi[+t.dataset.g];
+  if (!g) return;
+  if (t.dataset.a === 'si') g.si = t.checked;
+  if (t.dataset.a === 'tieni') g.tieni = t.value;
+  if (t.dataset.a === 'artista') g.artista = t.value;
+  if (t.dataset.a === 'titolo') g.titolo = t.value;
+  mostraDoppioni();
+});
+$('#dop-via').addEventListener('click', async () => {
+  const scelti = dop.gruppi.filter((g) => g.si);
+  if (!dop.confermato) {
+    const via = scelti.reduce((n, g) => n + g.dischi.length - 1, 0);
+    $('#dop-conferma-testo').innerHTML = `<b>Sei sicuro?</b> Unisco ${scelti.length} ${scelti.length === 1 ? 'gruppo' : 'gruppi'} ed elimino ${esc(nDischi(via))} ${via === 1 ? 'doppione' : 'doppioni'}: i loro dati che mancano al disco tenuto vengono copiati prima. Non si può annullare.`;
+    $('#dop-conferma').hidden = false; dop.confermato = true;
+    $('#dop-via').textContent = 'Sì, unisci'; $('#dop-via').classList.add('rischio');
+    return;
+  }
+  $('#dop-via').hidden = true; $('#dop-conferma').hidden = true; $('#dop-backup-box').hidden = true;
+  if ($('#dop-backup').checked) {
+    $('#dop-stato').textContent = 'Scarico il Backup di quello che c’è ora…';
+    if (!(await scaricaBackup())) { $('#dop-stato').textContent = 'Il Backup non è riuscito, quindi non ho unito niente. Riprova.'; mostraDoppioni(); return; }
+  }
+  dop.inCorso = true; $('#dop-chiudi').disabled = true;
+  let fatti = 0;
+  const errori = [];
+  for (const g of scelti) {
+    $('#dop-stato').textContent = `Unisco… ${fatti + 1} di ${scelti.length}`;
+    try {
+      const { k, altri, mod } = unione(g);
+      if (Object.keys(mod).length) {
+        const r = await sb.from('dischi').update(mod).eq('id', k.id);
+        if (r.error) throw r.error;
+      }
+      const r = await sb.from('dischi').delete().in('id', altri.map((d) => d.id));
+      if (r.error) throw r.error;
+      // copertine dei doppioni non più usate
+      const tenuta = mod.copertina_path ?? k.copertina_path;
+      const via = altri.map((d) => d.copertina_path).filter((p) => p && p !== tenuta);
+      if (via.length) await sb.storage.from('copertine').remove(via);
+      fatti++;
+    } catch (e) {
+      errori.push(`${g.artista} – ${g.titolo}: ${errText(e)}`);
+    }
+  }
+  dop.inCorso = false; $('#dop-chiudi').disabled = false;
+  $('#dop-stato').textContent = `Fatto: ${fatti} ${fatti === 1 ? 'gruppo unito' : 'gruppi uniti'}.` + (errori.length ? ` Non riusciti: ${errori.length}.` : '');
+  $('#dop-elenco').innerHTML = errori.length ? `<ul>${errori.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  await loadAll();
+});
+$('#dop-chiudi').addEventListener('click', () => { if (!dop.inCorso) $('#dlg-doppioni').close(); });

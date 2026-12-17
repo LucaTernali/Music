@@ -436,3 +436,16 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
 .lib-conferma p{margin:0}
 .lib-avviso{margin:0}
 #lib-via.rischio{background:#8f1022;border-color:#8f1022}
+/* Unisci doppioni */
+#dop-elenco{display:grid;gap:12px;max-height:55vh;overflow:auto;align-content:start}
+.dop-gruppo{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;display:grid;gap:8px;min-width:0}
+.dop-gruppo.spento>:not(.dop-si){opacity:.45}
+.import .dop-disco{align-items:center;font-size:14px}
+.dop-disco img,.dop-nocop{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+.dop-nome{display:flex;align-items:center;gap:8px;font-size:14px}
+.dop-nome select{flex:1;min-width:0}
+.dop-esito{margin:0;font-size:13px}
+#dop-via.rischio{background:#8f1022;border-color:#8f1022}
+.import #dop-stato{margin:0}
+.dop-nome select{min-height:0;height:34px;padding-block:0;font-size:14px}
+.solo-stretto{display:none}@media(max-width:600px){.solo-stretto{display:inline}}
