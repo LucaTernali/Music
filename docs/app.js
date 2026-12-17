@@ -2330,28 +2330,86 @@ function codiceTrovato(codice) {
 /** Testo letto → righe da proporre e la ricerca più probabile (prima il numero di catalogo) */
 function analizzaTesto(testo) {
   const righe = [...new Set(testo.split(/\n+/).map((r) => r.replace(/[|_~«»"“”]+/g, ' ').replace(/\s+/g, ' ').trim())
-    .filter((r) => r.length >= 3 && /[a-z0-9]{2}/i.test(r) && (r.match(/[a-z0-9]/gi) || []).length / r.length > 0.6))].slice(0, 14);
-  const catno = (testo.match(/\b\d?[A-Z]{1,6}[ .-]?\d{2,7}(?:[ .-]\d{1,5})?\b/g) || [])
-    .filter((x) => /[A-Z]/.test(x) && !/^(19|20)\d\d$/.test(x.replace(/\D/g, '')) && !/^(STEREO|MONO|SIDE|LATO)/.test(x));
-  return { righe, catno: [...new Set(catno)].slice(0, 4) };
+    .filter((r) => r.length >= 3 && /[a-z0-9]{2}/i.test(r) && (r.match(/[a-z0-9]/gi) || []).length / r.replace(/[ .]/g, '').length > 0.6))].slice(0, 16);
+  // codice a barre stampato in cifre (es. "7 243 8 45599 2 0")
+  const codici = [];
+  for (const m of testo.match(/(?<![\d])(?:\d[ -]?){11,15}\d(?![\d])/g) || []) {
+    const d = m.replace(/\D/g, '');
+    for (const c of [d, d.slice(-13), d.slice(-12), d.slice(0, 13), d.slice(0, 12)]) if ((c.length === 12 || c.length === 13) && !codici.includes(c)) codici.push(c);
+  }
+  const NO = /^(STEREO|MONO|SIDE|LATO|DISC|DISCO|CD|VOL|PART|PARTE|TRACK|TOTAL|LP|TIME|TEL|FAX)\b/;
+  const catno = [...(testo.match(/\b\d?[A-Z]{1,6}[ .-]?\d{2,7}(?:[ .-]\d{1,5})?\b/g) || []), ...(testo.match(/\b[A-Z]{3,6}[ .-]?\d{1,2}\b/g) || [])]
+    .filter((x) => /[A-Z]/.test(x) && !/^(19|20)\d\d$/.test(x.replace(/\D/g, '')) && !NO.test(x));
+  // per la ricerca: niente elenco brani, durate e scritte legali
+  const utile = (r) => !/^\s*(\d{1,2}|[A-D]\d)[.)\s]/.test(r) && !/\b\d{1,2}[:.]\d\d\b/.test(r) &&
+    !/(\(P\)|\(C\)|©|℗|made in|ltd|all rights|records|printed|manufactured|distributed|www\.|\.com)/i.test(r);
+  return { righe, utili: righe.filter(utile), catno: [...new Set(catno)].slice(0, 4), codici: codici.slice(0, 4) };
+}
+/** Prepara l'immagine per la lettura: dimensione giusta, bianco e nero, contrasto pieno (e, se serve, colori invertiti) */
+function preparaPerTesto(sorgente, invertita) {
+  const w0 = sorgente.width || sorgente.videoWidth, h0 = sorgente.height || sorgente.videoHeight;
+  const k = Math.min(1, 1800 / Math.max(w0, h0));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(sorgente, 0, 0, c.width, c.height);
+  const img = g.getImageData(0, 0, c.width, c.height), p = img.data;
+  // grigio + livelli automatici (scarto l'1% più scuro e più chiaro)
+  const isto = new Uint32Array(256), grigio = new Uint8Array(p.length / 4);
+  for (let i = 0, n = 0; i < p.length; i += 4, n++) { const v = (p[i] * 299 + p[i + 1] * 587 + p[i + 2] * 114) / 1000 | 0; grigio[n] = v; isto[v]++; }
+  const tot = grigio.length; let basso = 0, alto = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += isto[v]; if (acc > tot * 0.01) { basso = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += isto[v]; if (acc > tot * 0.01) { alto = v; break; } }
+  const scala = 255 / Math.max(1, alto - basso);
+  for (let i = 0, n = 0; i < p.length; i += 4, n++) {
+    let v = Math.max(0, Math.min(255, (grigio[n] - basso) * scala));
+    if (invertita) v = 255 - v;
+    p[i] = p[i + 1] = p[i + 2] = v;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+/** Righe lette con buona sicurezza (dalla struttura blocchi → paragrafi → righe di Tesseract) */
+function righeSicure(data) {
+  const out = [];
+  for (const b of data.blocks ?? []) for (const par of b.paragraphs ?? []) for (const l of par.lines ?? []) {
+    const parole = (l.words ?? []).filter((w) => w.confidence >= 55 && /[a-z0-9]/i.test(w.text));
+    if (parole.length) out.push({ testo: parole.map((w) => w.text).join(' '), conf: parole.reduce((a, w) => a + w.confidence, 0) / parole.length, h: (l.bbox?.y1 ?? 0) - (l.bbox?.y0 ?? 0) });
+  }
+  if (!out.length && data.text) out.push(...data.text.split('\n').map((t) => ({ testo: t, conf: data.confidence ?? 0 })));
+  return out;
 }
 async function leggiTestoImmagine(sorgente) {
   statoScan('Leggo il testo… (la prima volta ci vuole qualche secondo in più)');
   $('#scan-testo').disabled = true;
   try {
     if (!scan.ocr) {
-      const { createWorker } = await import('./vendor/tesseract.js');
-      scan.ocr = await createWorker('eng');
+      const { default: Tesseract } = await import('./vendor/tesseract.js');
+      scan.ocr = await Tesseract.createWorker('eng');
+      // "testo sparso": scritte sparse su un'immagine (copertine), non righe di un documento
+      await scan.ocr.setParameters({ tessedit_pageseg_mode: '11' });
     }
-    const { data } = await scan.ocr.recognize(sorgente);
-    const { righe, catno } = analizzaTesto(data.text || '');
-    if (!righe.length && !catno.length) { statoScan('Non riesco a leggere scritte: avvicina il disco, con più luce, e riprova.'); return; }
+    // due letture: normale e a colori invertiti (scritte chiare su fondo scuro)
+    const letture = [];
+    for (const inv of [false, true]) {
+      const { data } = await scan.ocr.recognize(preparaPerTesto(sorgente, inv), {}, { text: true, blocks: true });
+      letture.push(...righeSicure(data));
+    }
+    letture.sort((a, b) => (b.h ?? 0) - (a.h ?? 0) || b.conf - a.conf); // le scritte più grandi (artista, titolo) prima
+    const { righe, utili, catno, codici } = analizzaTesto(letture.map((l) => l.testo).join('\n'));
+    // codice a barre stampato in cifre: provo le letture possibili e tengo quella che Discogs conosce
+    for (const c of codici) {
+      const j = await chiamaDiscogsScan({ azione: 'cerca', barcode: c }).catch(() => null);
+      if (j?.risultati?.length) { $('#scan-righe').innerHTML = ''; codiceTrovato(c); return; }
+    }
+    if (!righe.length && !catno.length) { statoScan('Non riesco a leggere scritte: avvicina il disco, con più luce e senza riflessi, e riprova. Oppure scrivi artista e titolo qui sotto.'); return; }
     $('#scan-righe').innerHTML = `<span class="muted">Tocca una scritta per cercarla:</span>` +
       [...catno.map((c) => `<button type="button" class="scan-riga catno" data-q="${esc(c)}" data-tipo="catno">N. catalogo ${esc(c)}</button>`),
-        ...righe.map((r) => `<button type="button" class="scan-riga" data-q="${esc(r)}">${esc(r)}</button>`)].join('');
-    const q = catno[0] || righe.slice(0, 2).join(' ');
+        ...[...utili, ...righe.filter((r) => !utili.includes(r))].map((r) => `<button type="button" class="scan-riga" data-q="${esc(r)}">${esc(r)}</button>`)].join('');
+    const q = catno[0] || (utili.length ? utili : righe).slice(0, 2).join(' ');
     $('#scan-q').value = q;
-    statoScan(catno.length ? `Ho letto il numero di catalogo ${catno[0]}: lo cerco su Discogs.` : 'Ho letto queste scritte: le cerco su Discogs (puoi correggerle).');
+    statoScan(catno.length ? `Ho letto il numero di catalogo ${catno[0]}: lo cerco su Discogs.` : 'Ho letto queste scritte: le cerco su Discogs (puoi toccarne un’altra o correggerle).');
     cercaScan(q, catno.length ? 'catno' : 'testo');
   } catch (e) {
     statoScan(`Lettura del testo non riuscita: ${errText(e)}`);
