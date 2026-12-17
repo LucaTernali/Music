@@ -1398,7 +1398,7 @@ function riepilogoImport() {
 async function apriImport() {
   if (imp.inCorso) { $('#dlg-import').showModal(); return; }
   imp.gruppi = []; imp.stop = false;
-  $('#imp-riepilogo').innerHTML = ''; $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
+  $('#imp-riepilogo').innerHTML = ''; $('#imp-via').hidden = true; $('#imp-opzioni').hidden = $('#imp-backup-box').hidden = true;
   $('#imp-conferma').hidden = true; imp.confermato = false; $('#imp-via').classList.remove('rischio');
   $('#imp-chiudi').textContent = 'Chiudi';
   $('#dlg-import').showModal();
@@ -1435,7 +1435,7 @@ async function apriImport() {
     const n = riepilogoImport();
     statoImport(`Su Discogs ci sono ${tutti.length} dischi: ${n.nuovi} nuovi, ${n.agg} già presenti da completare, ${n.pres} già presenti e completi.`);
     if (n.nuovi + n.agg) {
-      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = false;
+      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = $('#imp-backup-box').hidden = false;
       $('#imp-via').textContent = `Importa (${n.nuovi + n.agg})`;
       const min = Math.ceil((n.nuovi + n.agg) * 2.4 / 60);
       $('#imp-stato').textContent += ` Ci vorranno circa ${min} minut${min === 1 ? 'o' : 'i'}: tieni aperta questa finestra.`;
@@ -1458,13 +1458,13 @@ async function copertinaDiscogs(url) {
 async function eseguiImport() {
   const lavoro = imp.gruppi.filter((g) => !g.esistente || g.mancanti.length || g.senzaTracce || g.senzaStampa);
   const copertine = $('#imp-copertine').checked;
-  $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true; $('#imp-conferma').hidden = true;
+  $('#imp-via').hidden = true; $('#imp-opzioni').hidden = $('#imp-backup-box').hidden = true; $('#imp-conferma').hidden = true;
   imp.confermato = false; $('#imp-via').classList.remove('rischio');
   if ($('#imp-backup-prima').checked) {
     statoImport('Scarico il Backup di quello che c’è ora…');
     if (!(await scaricaBackup())) {
       statoImport('Il Backup non è riuscito, quindi non ho importato niente. Riprova.');
-      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = false; $('#imp-via').textContent = `Importa (${lavoro.length})`;
+      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = $('#imp-backup-box').hidden = false; $('#imp-via').textContent = `Importa (${lavoro.length})`;
       return;
     }
   }
