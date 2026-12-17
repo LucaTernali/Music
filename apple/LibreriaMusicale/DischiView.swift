@@ -165,6 +165,22 @@ struct DischiView: View {
                     Button { editing = Disco() } label: { Label("Aggiungi disco", systemImage: "plus") }
                 }
                 ToolbarItem {
+                    // Strumenti della libreria: per ora sono nell'app web (stesso account, stessi dati)
+                    Menu {
+                        Section("Nell’app web") {
+                            Link(destination: URL(string: "https://lucaternali.github.io/Music/")!) {
+                                Label("Importa libreria / Importa da Discogs", systemImage: "square.and.arrow.down")
+                            }
+                            Link(destination: URL(string: "https://lucaternali.github.io/Music/")!) {
+                                Label("Unisci doppioni / Backup", systemImage: "square.on.square")
+                            }
+                        }
+                        Button { Task { await store.loadAll() } } label: { Label("Aggiorna i dati", systemImage: "arrow.clockwise") }
+                    } label: {
+                        Label("Strumenti", systemImage: "wrench.and.screwdriver")
+                    }
+                }
+                ToolbarItem {
                     Button { Task { await store.signOut() } } label: { Label("Esci", systemImage: "rectangle.portrait.and.arrow.right") }
                 }
             }
@@ -248,6 +264,7 @@ struct DiscoEditView: View {
     @State private var newCover: Data?
     @State private var removeCover = false
     @State private var cercaWeb = false
+    @State private var scansiona = false
     @State private var asin: String?   // codice Amazon dell'edizione scelta "Dal web"
     @State private var busy = false
     @State private var error: String?
@@ -281,6 +298,8 @@ struct DiscoEditView: View {
                             PhotosPicker("Dal dispositivo", selection: $photo, matching: .images)
                             Button("Dal web (iTunes / MusicBrainz)") { cercaWeb = true }
                                 .disabled(disco.artista.isEmpty && disco.titolo.isEmpty)
+                            Button { scansiona = true } label: { Label("Scansiona", systemImage: "barcode.viewfinder") }
+                                .help("Codice a barre, copertina (IA) o ricerca su Discogs")
                             if newCover != nil || (disco.copertinaPath != nil && !removeCover) {
                                 Button("Rimuovi copertina", role: .destructive) { newCover = nil; photo = nil; removeCover = true }
                                     .buttonStyle(.borderless)
@@ -365,6 +384,9 @@ struct DiscoEditView: View {
                     if let codiceAmazon { asin = codiceAmazon }
                 }
             }
+            .sheet(isPresented: $scansiona) {
+                ScanView { r, jpg in usaEdizione(r, copertina: jpg) }
+            }
             .onChange(of: photo) { _, item in
                 Task {
                     guard let raw = try? await item?.loadTransferable(type: Data.self),
@@ -386,6 +408,36 @@ struct DiscoEditView: View {
         var c = URLComponents(string: "https://www.amazon.it/s")!
         c.queryItems = [.init(name: "k", value: [disco.artista, disco.titolo, parola].filter { !$0.isEmpty }.joined(separator: " "))]
         return c.url!
+    }
+
+    /// Compila il modulo con l'edizione scelta in "Scansiona" (se modifichi un disco, solo i campi vuoti)
+    private func usaEdizione(_ r: DatiEdizione, copertina jpg: Data?) {
+        let solo = disco.id != nil
+        func vuoto(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        func metti(_ kp: WritableKeyPath<Disco, String?>, _ v: String?) {
+            guard !vuoto(v), !solo || vuoto(disco[keyPath: kp]) else { return }
+            disco[keyPath: kp] = v
+        }
+        if let a = r.artista, !a.isEmpty, !solo || vuoto(disco.artista) { disco.artista = a }
+        if let t = r.titolo, !t.isEmpty, !solo || vuoto(disco.titolo) { disco.titolo = t }
+        if let a = r.anno, !solo || disco.anno == nil { disco.anno = a }
+        metti(\.etichetta, r.etichetta)
+        metti(\.numeroCatalogo, r.catno)
+        metti(\.genere, r.genere)
+        metti(\.stampa, r.stampa)
+        if let f = r.formati, !f.isEmpty {
+            let scelti = solo ? Set(Formato.elenco(disco.formato) + f) : Set(f)
+            let uniti = Formato.unisci(scelti)
+            disco.formato = uniti.isEmpty ? f.joined(separator: ", ") : uniti
+        }
+        let tr = r.tracceApp
+        if !tr.isEmpty, !solo || vuoto(testoTracce) { testoTracce = TracceTesto.testo(tr) }
+        let haCopertina = newCover != nil || (disco.copertinaPath != nil && !removeCover)
+        if let jpg, !haCopertina {
+            newCover = jpg
+            photo = nil
+            removeCover = false
+        }
     }
 
     private func save() async {

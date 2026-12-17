@@ -986,7 +986,18 @@ final class SpotifyConto {
             struct Riproduci: Encodable { let azione = "riproduci"; let uri: String; let traccia: String? }
             struct Esito: Decodable { let ok: Bool?; let dispositivo: String?; let errore: String?; let messaggio: String? }
             let corpo = l?.album.map { Riproduci(uri: $0.uri, traccia: tr?.uri) } ?? Riproduci(uri: tr!.uri, traccia: nil)
-            let e: Esito? = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(body: corpo))
+            var e: Esito? = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(body: corpo))
+            // Nessun dispositivo attivo: apro l'app Spotify sull'album e riprovo finché si collega (10 volte, ogni 1,5 s)
+            if e?.errore == "nessun_dispositivo", let v = l?.album ?? tr, let app = URL(string: v.uri) {
+                messaggio = "Apro Spotify…"
+                openURL(app)
+                for _ in 0..<10 {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    e = try? await supabase.functions.invoke("spotify-link", options: FunctionInvokeOptions(body: corpo))
+                    if e?.ok == true || e?.errore != "nessun_dispositivo" { break }
+                }
+                if e?.ok == true { messaggio = "▶ In riproduzione" + (e?.dispositivo.map { " su \($0)" } ?? ""); return }
+            }
             if e?.ok == true {
                 messaggio = "▶ In riproduzione" + (e?.dispositivo.map { " su \($0)" } ?? "")
                 // Mostra anche l'album nell'app Spotify, con la traccia in riproduzione evidenziata
