@@ -1514,3 +1514,420 @@ $('#imp-chiudi').addEventListener('click', () => {
   $('#dlg-import').close();
 });
 $('#dlg-import').addEventListener('cancel', (e) => { if (imp.inCorso) { e.preventDefault(); imp.stop = true; } });
+
+// ---------------- Importa libreria (Backup zip, backup.json o un file CSV) ----------------
+// Regole come per Discogs: un album già presente non si duplica; si aggiungono i formati
+// mancanti e si riempiono solo i campi vuoti (quello che hai già scritto non cambia mai).
+const lib = { dischi: [], concerti: [], zip: null, scartati: [], stop: false, inCorso: false };
+const CAMPI_DISCO = ['artista', 'titolo', 'anno', 'genere', 'formato', 'stampa', 'etichetta', 'stato', 'stato_acquisto', 'condizioni',
+  'data_acquisto', 'prezzo', 'prezzo_amazon', 'prezzo_discogs', 'note', 'numero_catalogo', 'posizione', 'annotazioni', 'tracce'];
+const CAMPI_CONCERTO = ['artista', 'data', 'ora', 'luogo', 'citta', 'biglietto', 'prezzo', 'note'];
+const NOMI_CAMPI = Object.fromEntries([...COLONNE_DISCHI, ['tracce', 'Tracce']]);
+const NOMI_CAMPI_CONCERTO = Object.fromEntries(COLONNE_CONCERTI);
+// Nomi di colonna riconosciuti (in italiano, in inglese e quelli dell'esportazione CSV di Discogs)
+const SINONIMI_DISCO = {
+  artista: ['artista', 'artist', 'artists', 'autore', 'interprete', 'band', 'gruppo'],
+  titolo: ['album', 'titolo', 'title', 'titolo album', 'album title', 'disco', 'release'],
+  anno: ['anno', 'year', 'released', 'anno uscita', 'anno di uscita', 'release year', 'uscita'],
+  genere: ['genere', 'genre', 'genres', 'stile', 'style'],
+  formato: ['formato', 'format', 'formati', 'supporto', 'media', 'tipo'],
+  stampa: ['edizione', 'stampa', 'pressing', 'edition'],
+  etichetta: ['etichetta', 'label', 'labels', 'casa discografica'],
+  stato: ['stato', 'status'],
+  stato_acquisto: ['nuovo usato', 'nuovo o usato', 'new used'],
+  condizioni: ['condizioni', 'condizione', 'condition', 'media condition', 'collection media condition', 'grading', 'valutazione'],
+  data_acquisto: ['data acquisto', 'data di acquisto', 'acquistato il', 'purchase date', 'date purchased'],
+  prezzo: ['prezzo acquisto', 'prezzo di acquisto', 'prezzo', 'price', 'costo', 'pagato', 'purchase price'],
+  prezzo_amazon: ['prezzo riferimento amazon', 'prezzo amazon', 'amazon'],
+  prezzo_discogs: ['prezzo stimato discogs', 'prezzo discogs', 'valore', 'valore stimato', 'value'],
+  note: ['luogo acquisto', 'luogo di acquisto', 'luogo', 'negozio', 'acquistato da', 'shop', 'store'],
+  numero_catalogo: ['n catalogo', 'numero catalogo', 'numero di catalogo', 'catalogo', 'catalog', 'catalog number', 'catno', 'cat no'],
+  posizione: ['posizione', 'collocazione', 'scaffale', 'location', 'cartella'],
+  annotazioni: ['note', 'notes', 'annotazioni', 'commenti', 'collection notes'],
+  file_copertina: ['file copertina'],
+};
+const SINONIMI_CONCERTO = {
+  artista: ['artista', 'artist', 'band', 'gruppo'],
+  data: ['data', 'date', 'giorno'],
+  ora: ['ora', 'orario', 'time'],
+  luogo: ['luogo', 'locale', 'venue', 'arena'],
+  citta: ['citta', 'city'],
+  biglietto: ['biglietto', 'ticket'],
+  prezzo: ['prezzo', 'price', 'costo'],
+  note: ['note', 'notes'],
+};
+
+/** Legge un CSV: separatore ; , o tabulazione (scelto dalla prima riga), virgolette come Excel. */
+function leggiCSV(testo) {
+  testo = testo.replace(/^\uFEFF/, '');
+  const prima = testo.split(/\r?\n/, 1)[0];
+  const sep = [';', '\t', ','].map((c) => [c, prima.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const righe = [];
+  let riga = [], campo = '', virg = false;
+  for (let i = 0; i < testo.length; i++) {
+    const c = testo[i];
+    if (virg) {
+      if (c === '"') { if (testo[i + 1] === '"') { campo += '"'; i++; } else virg = false; }
+      else campo += c;
+    } else if (c === '"' && campo === '') virg = true;
+    else if (c === sep) { riga.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && testo[i + 1] === '\n') i++;
+      riga.push(campo); campo = '';
+      if (riga.some((x) => x.trim())) righe.push(riga);
+      riga = [];
+    } else campo += c;
+  }
+  riga.push(campo);
+  if (riga.some((x) => x.trim())) righe.push(riga);
+  return righe;
+}
+
+/** Abbina le intestazioni del CSV ai campi: { indici:{campo:n}, usate:[[intestazione,campo]], ignorate:[…] } */
+function abbinaColonne(intest, sinonimi) {
+  const indici = {}, usate = [], ignorate = [];
+  intest.forEach((h, i) => {
+    const n = normTxt(h);
+    const campo = n && Object.keys(sinonimi).find((k) => !(k in indici) && sinonimi[k].includes(n));
+    if (campo) { indici[campo] = i; usate.push([h.trim(), campo]); } else if (h.trim()) ignorate.push(h.trim());
+  });
+  return { indici, usate, ignorate };
+}
+
+// ---- Conversione dei valori ----
+function numeroLib(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  let s = String(v).replace(/[^\d,.-]/g, '');
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else s = s.replace(',', '.');
+  const n = parseFloat(s);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+function annoLib(v) {
+  const m = String(v ?? '').match(/\b(18[89]\d|19\d\d|20\d\d|2100)\b/);
+  return m ? Number(m[1]) : null;
+}
+function dataLib(v) {
+  const s = String(v ?? '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let a, me, g;
+  if (m) [, a, me, g] = m;
+  else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/))) { [, g, me, a] = m; if (a.length === 2) a = (+a > 50 ? '19' : '20') + a; }
+  else return null;
+  const d = new Date(Date.UTC(+a, +me - 1, +g));
+  return d.getUTCMonth() === +me - 1 && +a >= 1880 ? d.toISOString().slice(0, 10) : null;
+}
+function oraLib(v) {
+  const m = String(v ?? '').match(/\b(\d{1,2})[:.](\d{2})/);
+  return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+}
+/** Testo libero ("LP, Album, RE", "2xCD", "Vinile LP, CD") → formati dell'app */
+function formatiLib(v) {
+  let s = String(v ?? '').trim();
+  if (!s) return [];
+  const esatti = s.split(/\s*[,;/+]\s*/).map((x) => FORMATI.find((f) => normTxt(f) === normTxt(x)) || null);
+  if (esatti.every(Boolean)) return ordinaFormati(esatti);
+  const out = new Set();
+  s = s.replace(/\b\d+\s*x\s*/gi, ' '); // "2xCD" → "CD"
+  if (/7\s*("|''|”|inch|pollici)/i.test(s)) out.add('Vinile 7"');
+  if (/12\s*("|''|”|inch|pollici)/i.test(s) && !/\bLP\b/i.test(s)) out.add('Vinile 12"');
+  if (/\bLP\b|vinyl|vinile|\b33\b/i.test(s) && !out.size) out.add('Vinile LP');
+  if (/\bCD|SACD|compact disc/i.test(s)) out.add('CD');
+  if (/cass|musicassetta|\bMC\b/i.test(s)) out.add('Cassetta');
+  if (/box/i.test(s)) out.add('Box set');
+  if (/digital|digitale|\bfile\b|mp3|flac/i.test(s)) out.add('Digitale');
+  if (/streaming/i.test(s)) out.add('Streaming');
+  return out.size ? ordinaFormati([...out]) : ['Altro'];
+}
+function condizioniLib(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const esatta = CONDIZIONI.find((c) => c.toLowerCase() === s.toLowerCase());
+  if (esatta) return esatta;
+  if (/near mint|\(NM|M-|^NM\b/i.test(s)) return 'Near Mint';
+  if (/^mint|\(M\)|^M$/i.test(s)) return 'Mint';
+  if (/VG\+|very good plus/i.test(s)) return 'VG+';
+  if (/\bVG\b|very good/i.test(s)) return 'VG';
+  if (/good|\(G\+?\)|^G\+?$/i.test(s)) return 'Good';
+  if (/fair|^F$/i.test(s)) return 'Fair';
+  if (/poor|^P$/i.test(s)) return 'Poor';
+  return null;
+}
+const scegli = (v, lista) => lista.find((x) => normTxt(x) === normTxt(v)) ?? null;
+const testoLib = (v) => (v == null ? null : String(v).trim() || null);
+
+/** Una riga (da CSV o da backup.json) → disco pronto per il database (null se manca artista o album) */
+function discoDaRiga(r) {
+  const artista = testoLib(r.artista)?.replace(/\s+\(\d+\)$/, ''), titolo = testoLib(r.titolo); // "Genesis (2)" di Discogs → "Genesis"
+  if (!artista || !titolo) return null;
+  const stato = scegli(r.stato, STATI) ?? (/desider|wish/i.test(r.stato ?? '') ? 'Desiderato' : 'Acquistato');
+  let tracce = Array.isArray(r.tracce) ? r.tracce.filter((t) => t && t.titolo) : null;
+  return {
+    artista, titolo,
+    anno: annoLib(r.anno),
+    genere: testoLib(r.genere),
+    formati: formatiLib(r.formato),
+    stampa: testoLib(r.stampa),
+    etichetta: testoLib(r.etichetta),
+    stato,
+    stato_acquisto: scegli(r.stato_acquisto, STATO_ACQUISTO) ?? (/^new$/i.test(r.stato_acquisto ?? '') ? 'Nuovo' : /^used$/i.test(r.stato_acquisto ?? '') ? 'Usato' : null),
+    condizioni: condizioniLib(r.condizioni),
+    data_acquisto: dataLib(r.data_acquisto),
+    prezzo: numeroLib(r.prezzo),
+    prezzo_amazon: numeroLib(r.prezzo_amazon),
+    prezzo_discogs: numeroLib(r.prezzo_discogs),
+    note: testoLib(r.note),
+    numero_catalogo: testoLib(r.numero_catalogo),
+    posizione: testoLib(r.posizione),
+    annotazioni: testoLib(r.annotazioni),
+    tracce: tracce?.length ? tracce : null,
+    file_copertina: testoLib(r.file_copertina),
+  };
+}
+function concertoDaRiga(r) {
+  const artista = testoLib(r.artista), data = dataLib(r.data);
+  if (!artista || !data) return null;
+  return {
+    artista, data, ora: oraLib(r.ora), luogo: testoLib(r.luogo), citta: testoLib(r.citta),
+    biglietto: scegli(r.biglietto, ['Da comprare', 'Acquistato', 'Non serve']) ?? 'Da comprare',
+    prezzo: numeroLib(r.prezzo), note: testoLib(r.note),
+  };
+}
+const vuoto = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+
+/** CSV → righe con i nomi dei campi; capisce da solo se sono dischi o concerti */
+function righeDaCSV(testo, tipo) {
+  const [intest = [], ...dati] = leggiCSV(testo);
+  if (!tipo) {
+    const d = abbinaColonne(intest, SINONIMI_DISCO).indici;
+    tipo = 'titolo' in d ? 'dischi' : 'data' in abbinaColonne(intest, SINONIMI_CONCERTO).indici ? 'concerti' : 'dischi';
+  }
+  const ab = abbinaColonne(intest, tipo === 'dischi' ? SINONIMI_DISCO : SINONIMI_CONCERTO);
+  const righe = dati.map((r) => Object.fromEntries(Object.entries(ab.indici).map(([k, i]) => [k, r[i] ?? ''])));
+  return { tipo, righe, ...ab };
+}
+
+function statoLib(testo, fatti, totale) {
+  $('#lib-stato').textContent = testo;
+  const b = $('#lib-barra');
+  b.hidden = totale == null;
+  if (totale != null) { b.max = Math.max(totale, 1); b.value = fatti; }
+}
+
+async function leggiFileLib(file) {
+  lib.dischi = []; lib.concerti = []; lib.zip = null; lib.scartati = []; lib.colonne = [];
+  const nome = file.name.toLowerCase();
+  let grezziD = [], grezziC = [];
+  const daCSV = (testo, tipo, etichetta) => {
+    const x = righeDaCSV(testo, tipo);
+    lib.colonne.push({ file: etichetta, tipo: x.tipo, usate: x.usate, ignorate: x.ignorate });
+    (x.tipo === 'dischi' ? grezziD : grezziC).push(...x.righe);
+  };
+  if (nome.endsWith('.zip') || file.type === 'application/zip') {
+    const { default: JSZip } = await import('./vendor/jszip.js');
+    const zip = await JSZip.loadAsync(file);
+    lib.zip = zip;
+    const json = zip.file(/(^|\/)backup\.json$/i)[0];
+    if (json) {
+      const j = JSON.parse(await json.async('string'));
+      grezziD = j.dischi ?? []; grezziC = j.concerti ?? [];
+      lib.origine = `Backup${j.creato ? ` del ${new Date(j.creato).toLocaleDateString('it-IT')}` : ''}`;
+    } else {
+      const csv = zip.file(/\.csv$/i);
+      if (!csv.length) throw new Error('Nel file zip non trovo né backup.json né file CSV.');
+      for (const f of csv) daCSV(await f.async('string'), /concert/i.test(f.name) ? 'concerti' : /dischi|disc|album/i.test(f.name) ? 'dischi' : null, f.name);
+      lib.origine = 'File zip';
+    }
+  } else if (nome.endsWith('.json')) {
+    const j = JSON.parse(await file.text());
+    grezziD = Array.isArray(j) ? j : j.dischi ?? []; grezziC = j.concerti ?? [];
+    lib.origine = 'File backup.json (senza copertine)';
+  } else {
+    daCSV(await file.text(), null, file.name);
+    lib.origine = 'File CSV';
+  }
+
+  // Dischi: uno per album (stesso artista e titolo), unendo i formati e i campi delle righe doppie
+  const presenti = new Map();
+  for (const d of dischi) { const k = chiaveAlbum(d.artista, d.titolo); if (!presenti.has(k)) presenti.set(k, d); }
+  const gruppi = new Map();
+  for (const r of grezziD) {
+    const d = discoDaRiga(r);
+    if (!d) { lib.scartati.push(`Disco senza artista o album: ${[r.artista, r.titolo].filter(Boolean).join(' – ') || '(riga vuota)'}`); continue; }
+    const k = chiaveAlbum(d.artista, d.titolo);
+    const g = gruppi.get(k);
+    if (!g) { gruppi.set(k, d); continue; }
+    g.formati = ordinaFormati([...new Set([...g.formati, ...d.formati])]);
+    for (const c of [...CAMPI_DISCO, 'file_copertina']) if (vuoto(g[c]) && !vuoto(d[c])) g[c] = d[c];
+  }
+  for (const [k, d] of gruppi) {
+    if (!d.formati.length) d.formati = ['Altro'];
+    const e = presenti.get(k) ?? null;
+    const x = { ...d, esistente: e, mod: {} };
+    if (e) {
+      const mancanti = d.formati.filter((f) => f !== 'Altro' && !formatiDi(e.formato).includes(f));
+      if (mancanti.length) x.mod.formato = ordinaFormati([...formatiDi(e.formato), ...mancanti]).join(', ');
+      for (const c of CAMPI_DISCO) if (!['artista', 'titolo', 'formato', 'stato'].includes(c) && vuoto(e[c]) && !vuoto(d[c])) x.mod[c] = d[c];
+      x.mancanti = mancanti;
+      x.copertina = !e.copertina_path && !!copertinaZip(d.file_copertina);
+    } else x.copertina = !!copertinaZip(d.file_copertina);
+    lib.dischi.push(x);
+  }
+
+  // Concerti: stesso artista nello stesso giorno = stesso concerto
+  const chiaveConc = (c) => `${normTxt(c.artista)}|${c.data}`;
+  const concPresenti = new Map(concerti.map((c) => [chiaveConc(c), c]));
+  const visti = new Set();
+  for (const r of grezziC) {
+    const c = concertoDaRiga(r);
+    if (!c) { lib.scartati.push(`Concerto senza artista o data valida: ${[r.artista, r.data].filter(Boolean).join(' – ') || '(riga vuota)'}`); continue; }
+    const k = chiaveConc(c);
+    if (visti.has(k)) continue;
+    visti.add(k);
+    const e = concPresenti.get(k) ?? null, mod = {};
+    if (e) for (const f of CAMPI_CONCERTO) if (f !== 'biglietto' && vuoto(e[f]) && !vuoto(c[f])) mod[f] = c[f];
+    lib.concerti.push({ ...c, esistente: e, mod });
+  }
+}
+const copertinaZip = (path) => (lib.zip && path ? lib.zip.file(path) : null);
+
+function riepilogoLib() {
+  const D = lib.dischi, C = lib.concerti;
+  const da = (x) => Object.keys(x.mod).length || (x.esistente && x.copertina);
+  const nD = D.filter((x) => !x.esistente), aD = D.filter((x) => x.esistente && da(x)), pD = D.filter((x) => x.esistente && !da(x));
+  const nC = C.filter((x) => !x.esistente), aC = C.filter((x) => x.esistente && Object.keys(x.mod).length), pC = C.filter((x) => x.esistente && !Object.keys(x.mod).length);
+  const voce = (a, b, extra = '') => `<li><b>${esc(a)}</b> – ${esc(b)} <span class="muted">${esc(extra)}</span></li>`;
+  const lista = (titolo, el, fn, aperta) => (el.length ? `<details${aperta ? ' open' : ''}><summary>${titolo} (${el.length})</summary><ul>${el.map(fn).join('')}</ul></details>` : '');
+  const campiD = (x) => [x.mancanti?.length ? `+ ${x.mancanti.join(', ')}` : '',
+    ...Object.keys(x.mod).filter((k) => k !== 'formato').map((k) => `+ ${(NOMI_CAMPI[k] || k).toLowerCase()}`), x.copertina ? '+ copertina' : ''].filter(Boolean).join(' · ');
+  const campiC = (x) => Object.keys(x.mod).map((k) => `+ ${(NOMI_CAMPI_CONCERTO[k] || k).toLowerCase()}`).join(' · ');
+  const dataIt = (s) => new Date(s + 'T12:00').toLocaleDateString('it-IT');
+  const colonne = (lib.colonne ?? []).map((c) => `<details><summary>Colonne di ${esc(c.file)} (${c.tipo})</summary><ul>
+      ${c.usate.map(([h, k]) => `<li>${esc(h)} → <b>${esc((c.tipo === 'dischi' ? NOMI_CAMPI : NOMI_CAMPI_CONCERTO)[k] || k)}</b></li>`).join('')}
+      ${c.ignorate.length ? `<li class="muted">Ignorate: ${esc(c.ignorate.join(', '))}</li>` : ''}</ul></details>`).join('');
+  $('#lib-riepilogo').innerHTML = colonne +
+    lista('Dischi nuovi da aggiungere', nD, (x) => voce(x.artista, x.titolo, x.formati.join(', ') + (x.copertina ? ' · copertina' : '')), true) +
+    lista('Dischi già presenti: da completare', aD, (x) => voce(x.artista, x.titolo, campiD(x)), true) +
+    lista('Dischi già presenti e completi', pD, (x) => voce(x.artista, x.titolo), false) +
+    lista('Concerti nuovi da aggiungere', nC, (x) => voce(x.artista, dataIt(x.data), x.luogo || x.citta || ''), true) +
+    lista('Concerti già presenti: da completare', aC, (x) => voce(x.artista, dataIt(x.data), campiC(x)), true) +
+    lista('Concerti già presenti e completi', pC, (x) => voce(x.artista, dataIt(x.data)), false) +
+    lista('Righe scartate', lib.scartati.map((t) => ({ t })), (x) => `<li class="muted">${esc(x.t)}</li>`, false);
+  return { nD: nD.length, aD: aD.length, pD: pD.length, nC: nC.length, aC: aC.length, pC: pC.length };
+}
+
+$('#importa-libreria').addEventListener('click', () => {
+  if (lib.inCorso) { $('#dlg-libreria').showModal(); return; }
+  $('#lib-file').value = '';
+  $('#lib-file').click();
+});
+$('#lib-altro').addEventListener('click', () => { if (!lib.inCorso) { $('#lib-file').value = ''; $('#lib-file').click(); } });
+$('#lib-file').addEventListener('change', async () => {
+  const file = $('#lib-file').files[0];
+  if (!file) return;
+  $('#lib-riepilogo').innerHTML = ''; $('#lib-via').hidden = true; $('#lib-altro').hidden = false;
+  $('#lib-chiudi').textContent = 'Chiudi';
+  if (!$('#dlg-libreria').open) $('#dlg-libreria').showModal();
+  statoLib(`Leggo ${file.name}…`);
+  try {
+    await leggiFileLib(file);
+    const n = riepilogoLib();
+    const tot = n.nD + n.aD + n.nC + n.aC;
+    const parti = [];
+    if (lib.dischi.length) parti.push(`${lib.dischi.length} dischi (${n.nD} nuovi, ${n.aD} da completare, ${n.pD} già completi)`);
+    if (lib.concerti.length) parti.push(`${lib.concerti.length} concerti (${n.nC} nuovi, ${n.aC} da completare, ${n.pC} già completi)`);
+    statoLib(`${lib.origine}: ${parti.join(' e ') || 'nessun disco o concerto riconosciuto'}.` +
+      (lib.scartati.length ? ` ${lib.scartati.length} righe scartate.` : '') + (tot ? '' : ' Non c’è niente da importare.'));
+    if (tot) { $('#lib-via').hidden = false; $('#lib-via').textContent = `Importa (${tot})`; }
+  } catch (e) {
+    statoLib(`Non riesco a leggere il file: ${errText(e)}`);
+  }
+});
+
+async function caricaCopertinaZip(path) {
+  const f = copertinaZip(path);
+  if (!f) return null;
+  try {
+    const blob = await resizeImage(await f.async('blob'), 800);
+    const p = `${user.id}/${crypto.randomUUID()}.jpg`;
+    const up = await sb.storage.from('copertine').upload(p, blob, { contentType: 'image/jpeg' });
+    return up.error ? null : p;
+  } catch { return null; }
+}
+const rigaDisco = (x) => {
+  const r = Object.fromEntries(CAMPI_DISCO.filter((c) => c !== 'formato').map((c) => [c, x[c] ?? null]));
+  r.formato = x.formati.join(', ');
+  return r;
+};
+
+$('#lib-via').addEventListener('click', async () => {
+  const lavoroD = lib.dischi.filter((x) => !x.esistente || Object.keys(x.mod).length || x.copertina);
+  const lavoroC = lib.concerti.filter((x) => !x.esistente || Object.keys(x.mod).length);
+  const tot = lavoroD.length + lavoroC.length;
+  lib.inCorso = true; lib.stop = false;
+  $('#lib-via').hidden = true; $('#lib-altro').hidden = true;
+  $('#lib-chiudi').textContent = 'Interrompi';
+  let fatti = 0, aggiunti = 0, completati = 0;
+  const errori = [];
+  const nome = (x) => `${x.artista} – ${x.titolo ?? new Date(x.data + 'T12:00').toLocaleDateString('it-IT')}`;
+  const prova = async (x, fn) => {
+    try { await fn(); } catch (e) { errori.push(`${nome(x)}: ${errText(e)}`); }
+    statoLib(`Importo… ${++fatti} di ${tot}`, fatti, tot);
+  };
+  try {
+    // Dischi nuovi: a gruppi di 50 (con le copertine uno alla volta)
+    const nuovi = lavoroD.filter((x) => !x.esistente);
+    for (let i = 0; i < nuovi.length && !lib.stop; i += 50) {
+      const blocco = nuovi.slice(i, i + 50), righe = [];
+      for (const x of blocco) {
+        const r = rigaDisco(x);
+        if (x.copertina) r.copertina_path = await caricaCopertinaZip(x.file_copertina);
+        righe.push(r);
+        statoLib(`Preparo i dischi… ${nome(x)}`, fatti, tot);
+      }
+      const { error } = await sb.from('dischi').insert(righe);
+      if (!error) { aggiunti += blocco.length; fatti += blocco.length; statoLib(`Importo… ${fatti} di ${tot}`, fatti, tot); continue; }
+      // il gruppo non è passato: uno alla volta, per sapere quale disco dà problemi
+      for (let j = 0; j < blocco.length; j++) {
+        await prova(blocco[j], async () => { const r = await sb.from('dischi').insert(righe[j]); if (r.error) throw r.error; aggiunti++; });
+      }
+    }
+    for (const x of lavoroD.filter((y) => y.esistente)) {
+      if (lib.stop) break;
+      await prova(x, async () => {
+        const mod = { ...x.mod };
+        if (x.copertina) { const c = await caricaCopertinaZip(x.file_copertina); if (c) mod.copertina_path = c; }
+        if (!Object.keys(mod).length) return;
+        const r = await sb.from('dischi').update(mod).eq('id', x.esistente.id);
+        if (r.error) throw r.error;
+        completati++;
+      });
+    }
+    const nuoviC = lavoroC.filter((x) => !x.esistente);
+    if (nuoviC.length && !lib.stop) {
+      const righe = nuoviC.map((x) => Object.fromEntries(CAMPI_CONCERTO.map((c) => [c, x[c] ?? null])));
+      const { error } = await sb.from('concerti').insert(righe);
+      if (!error) { aggiunti += righe.length; fatti += righe.length; }
+      else for (let j = 0; j < nuoviC.length; j++) {
+        await prova(nuoviC[j], async () => { const r = await sb.from('concerti').insert(righe[j]); if (r.error) throw r.error; aggiunti++; });
+      }
+    }
+    for (const x of lavoroC.filter((y) => y.esistente)) {
+      if (lib.stop) break;
+      await prova(x, async () => { const r = await sb.from('concerti').update(x.mod).eq('id', x.esistente.id); if (r.error) throw r.error; completati++; });
+    }
+  } finally {
+    lib.inCorso = false;
+    $('#lib-chiudi').textContent = 'Chiudi'; $('#lib-altro').hidden = false;
+    statoLib(`${lib.stop ? 'Importazione interrotta. ' : 'Importazione finita. '}Aggiunti ${aggiunti}, completati ${completati}.` +
+      (errori.length ? ` Non riusciti: ${errori.length}.` : ''), 1, 1);
+    $('#lib-riepilogo').innerHTML = errori.length
+      ? `<details open><summary>Non riusciti (${errori.length})</summary><ul>${errori.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+    await loadAll();
+  }
+});
+$('#lib-chiudi').addEventListener('click', () => {
+  if (lib.inCorso) { lib.stop = true; statoLib('Mi fermo dopo questo…'); return; }
+  $('#dlg-libreria').close();
+});

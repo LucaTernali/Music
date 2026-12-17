@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.17-9">
+<link rel="stylesheet" href="style.css?v=2026.12.17-10">
 </head>
 <body>
 
@@ -55,7 +55,9 @@
             Scuro
           </button>
         </div>
-        <button id="importa-discogs" class="ghost" title="Aggiunge i dischi della tua collezione Discogs">Importa<span class="solo-largo"> da Discogs</span></button>
+        <button id="importa-libreria" class="ghost" title="Recupera dischi e concerti da un Backup (zip) o da un file CSV">Importa<span class="solo-largo"> libreria</span></button>
+        <input type="file" id="lib-file" accept=".zip,.csv,.json,.txt,application/zip,text/csv" hidden>
+        <button id="importa-discogs" class="ghost" title="Aggiunge i dischi della tua collezione Discogs"><span class="solo-largo">Importa da </span>Discogs</button>
         <button id="backup" class="ghost" title="Scarica un file zip con dischi, concerti e copertine">Backup</button>
         <button id="logout" class="ghost">Esci</button>
       </div>
@@ -136,7 +138,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.17-9</p>
+  <p class="version">Versione 2026.12.17-10</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -274,6 +276,21 @@
   </div>
 </dialog>
 
+<dialog id="dlg-libreria">
+  <div class="import">
+    <h2>Importa libreria</h2>
+    <p id="lib-stato"></p>
+    <progress id="lib-barra" max="1" value="0" hidden></progress>
+    <div id="lib-riepilogo"></div>
+    <div class="actions">
+      <button type="button" class="ghost" id="lib-altro">Scegli un altro file</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" id="lib-chiudi">Chiudi</button>
+      <button type="button" class="primary" id="lib-via" hidden>Importa</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- ============ Dialog concerto (modifica) ============ -->
 <dialog id="dlg-concerto">
   <form id="form-concerto" method="dialog">
@@ -300,6 +317,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.17-9"></script>
+<script type="module" src="app.js?v=2026.12.17-10"></script>
 </body>
 </html>
