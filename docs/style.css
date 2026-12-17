@@ -235,18 +235,19 @@ body.wide .list .nw{white-space:nowrap}
   body.wide .list th:nth-child(4){width:58px}  /* Anno */
   body.wide .list th:nth-child(5){width:6%}  /* Genere */
   body.wide .list th:nth-child(6){width:5.5%}  /* Formato */
-  body.wide .list th:nth-child(7){width:6%}  /* Etichetta */
-  body.wide .list th:nth-child(8){width:90px}  /* Stato */
-  body.wide .list th:nth-child(9){width:66px}  /* Nuovo/Usato */
-  body.wide .list th:nth-child(10){width:5.5%}  /* Condizioni */
-  body.wide .list th:nth-child(11){width:94px}  /* Acquistato il */
-  body.wide .list th:nth-child(12){width:74px}  /* Prezzo acquisto */
-  body.wide .list th:nth-child(13){width:99px}  /* Prezzo Amazon */
-  body.wide .list th:nth-child(14){width:99px}  /* Prezzo Discogs */
-  body.wide .list th:nth-child(15){width:7%}  /* Luogo acquisto */
-  body.wide .list th:nth-child(16){width:5%}  /* N. catalogo */
-  body.wide .list th:nth-child(17){width:5.5%}  /* Posizione */
-  body.wide .list th:nth-child(18){width:8%}  /* Note */
+  body.wide .list th:nth-child(7){width:7%}  /* Stampa */
+  body.wide .list th:nth-child(8){width:6%}  /* Etichetta */
+  body.wide .list th:nth-child(9){width:90px}  /* Stato */
+  body.wide .list th:nth-child(10){width:66px}  /* Nuovo/Usato */
+  body.wide .list th:nth-child(11){width:5.5%}  /* Condizioni */
+  body.wide .list th:nth-child(12){width:94px}  /* Acquistato il */
+  body.wide .list th:nth-child(13){width:74px}  /* Prezzo acquisto */
+  body.wide .list th:nth-child(14){width:99px}  /* Prezzo Amazon */
+  body.wide .list th:nth-child(15){width:99px}  /* Prezzo Discogs */
+  body.wide .list th:nth-child(16){width:6%}  /* Luogo acquisto */
+  body.wide .list th:nth-child(17){width:5%}  /* N. catalogo */
+  body.wide .list th:nth-child(18){width:5.5%}  /* Posizione */
+  body.wide .list th:nth-child(19){width:6.5%}  /* Note */
   body.wide .list td{overflow:hidden}
   body.wide .list th{overflow-wrap:break-word}
   body.wide .list .c-art,body.wide .list .c-alb,body.wide .list .c-note{min-width:0;max-width:none}

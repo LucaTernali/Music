@@ -59,6 +59,7 @@ struct Disco: Codable, Identifiable, Hashable {
     var titolo = ""
     var anno: Int?
     var formato = Formato.lp.rawValue
+    var stampa: String?        // es. "1ª stampa inglese (1973)", "Ristampa europea (2016)"
     var etichetta: String?
     var numeroCatalogo: String?
     var genere: String?
@@ -77,7 +78,7 @@ struct Disco: Codable, Identifiable, Hashable {
     var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, artista, titolo, anno, formato, etichetta, genere, condizioni, posizione, prezzo, note, stato, annotazioni, tracce
+        case id, artista, titolo, anno, formato, stampa, etichetta, genere, condizioni, posizione, prezzo, note, stato, annotazioni, tracce
         case numeroCatalogo = "numero_catalogo"
         case prezzoAmazon = "prezzo_amazon"
         case prezzoDiscogs = "prezzo_discogs"
@@ -95,6 +96,7 @@ struct Disco: Codable, Identifiable, Hashable {
         try c.encode(titolo, forKey: .titolo)
         try c.encode(anno, forKey: .anno)
         try c.encode(formato, forKey: .formato)
+        try c.encode(stampa.nilIfBlank, forKey: .stampa)
         try c.encode(etichetta.nilIfBlank, forKey: .etichetta)
         try c.encode(numeroCatalogo.nilIfBlank, forKey: .numeroCatalogo)
         try c.encode(genere.nilIfBlank, forKey: .genere)

@@ -39,7 +39,7 @@ struct DischiView: View {
             (artista == nil || d.artista == artista) &&
             (anno == nil || d.anno == anno) &&
             (genere == nil || d.genere == genere) &&
-            (q.isEmpty || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numeroCatalogo, d.posizione]
+            (q.isEmpty || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numeroCatalogo, d.posizione, d.stampa]
                 .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) })
         }
         switch ordine {
@@ -293,6 +293,7 @@ struct DiscoEditView: View {
                     TextField("Titolo *", text: $disco.titolo)
                     TextField("Anno", value: $disco.anno, format: .number.grouping(.never))
                     SceltaFormati(formato: $disco.formato)
+                    TextField("Stampa (es. 1ª stampa inglese (1973))", text: $disco.stampa.orEmpty)
                     SuggestField(title: "Etichetta", text: $disco.etichetta.orEmpty, suggestions: store.etichetteUsate)
                     Picker("Stato", selection: $disco.stato) {
                         ForEach(StatoDisco.allCases) { Text($0.rawValue).tag($0.rawValue) }

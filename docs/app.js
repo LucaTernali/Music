@@ -136,7 +136,7 @@ mostraTema();
 // con tutte le immagini e backup.json (copia completa per un eventuale ripristino).
 const COLONNE_DISCHI = [
   ['artista', 'Artista'], ['titolo', 'Album'], ['anno', 'Anno'], ['genere', 'Genere'], ['formato', 'Formato'],
-  ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
+  ['stampa', 'Stampa'], ['etichetta', 'Etichetta'], ['stato', 'Stato'], ['stato_acquisto', 'Nuovo/Usato'], ['condizioni', 'Condizioni'],
   ['data_acquisto', 'Data acquisto'], ['prezzo', 'Prezzo acquisto'], ['prezzo_amazon', 'Prezzo riferimento Amazon'],
   ['prezzo_discogs', 'Prezzo stimato Discogs'], ['note', 'Luogo acquisto'],
   ['numero_catalogo', 'N. catalogo'], ['posizione', 'Posizione'], ['annotazioni', 'Note'], ['file_copertina', 'File copertina'],
@@ -306,6 +306,7 @@ function fillSuggestions() {
   $('#artisti').innerHTML = list([...dischi.map((d) => d.artista), ...concerti.map((c) => c.artista)]);
   $('#etichette').innerHTML = list(dischi.map((d) => d.etichetta));
   $('#generi').innerHTML = list(dischi.map((d) => d.genere));
+  $('#stampe').innerHTML = list(dischi.map((d) => d.stampa));
 }
 
 // Pulsante ▶ sulla copertina (elenco) o sotto a destra (griglia): solo per i dischi con l'elenco delle tracce
@@ -331,7 +332,7 @@ function renderDischi() {
     (!fg || d.genere === fg) &&
     (!ff || formatiDi(d.formato).includes(ff)) &&
     (!fs || (d.stato ?? 'Acquistato') === fs) &&
-    (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
+    (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numero_catalogo, d.posizione, d.stampa].some((v) => v && v.toLowerCase().includes(q))));
   const coll = new Intl.Collator('it', { sensitivity: 'base' });
   if (sort === 'artista') list.sort((a, b) => coll.compare(a.artista, b.artista) || (a.anno ?? 0) - (b.anno ?? 0));
   if (sort === 'recenti') list.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -363,6 +364,7 @@ function renderDischi() {
       <td class="nw">${esc(d.anno ?? '')}</td>
       <td>${esc(d.genere ?? '')}</td>
       <td>${esc(d.formato)}</td>
+      <td>${esc(d.stampa ?? '')}</td>
       <td>${esc(d.etichetta ?? '')}</td>
       <td class="nw">${esc(d.stato ?? '')}</td>
       <td>${esc(d.stato_acquisto ?? '')}</td>
@@ -375,7 +377,7 @@ function renderDischi() {
       <td class="dim">${esc(d.numero_catalogo ?? '')}</td>
       <td>${esc(d.posizione ?? '')}</td>
       <td class="c-note">${esc(d.annotazioni ?? '')}</td>
-    </tr>`).join('') || `<tr class="empty-row"><td colspan="18">${esc(vuoto)}</td></tr>`;
+    </tr>`).join('') || `<tr class="empty-row"><td colspan="19">${esc(vuoto)}</td></tr>`;
   $('#dischi-list').hidden = vista !== 'elenco';
   $('#dischi-grid').hidden = vista !== 'griglia';
   // L'elenco usa tutta la larghezza della finestra (solo nella scheda Dischi)
@@ -464,7 +466,7 @@ function viewDisco(d) {
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
   ].join('');
   const campi = [
-    ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
+    ['Stampa', d.stampa], ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
     ['Acquistato il', fmtData(d.data_acquisto)], ['Prezzo acquisto', fmtPrezzo(d.prezzo)],
     ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)], ['Comprato', d.stato_acquisto],
   ].filter(([, v]) => v);

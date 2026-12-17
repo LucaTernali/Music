@@ -39,6 +39,7 @@ struct DiscoTabella: View {
         Colonna(titolo: "Anno", larghezza: 58) { $0.anno.map { String($0) } ?? "" },
         Colonna(titolo: "Genere", larghezza: 140) { $0.genere ?? "" },
         Colonna(titolo: "Formato", larghezza: 96) { $0.formato },
+        Colonna(titolo: "Stampa", larghezza: 170) { $0.stampa ?? "" },
         Colonna(titolo: "Etichetta", larghezza: 130) { $0.etichetta ?? "" },
         Colonna(titolo: "Stato", larghezza: 96) { $0.stato },
         Colonna(titolo: "Nuovo/Usato", larghezza: 122) { $0.statoAcquisto ?? "" },
@@ -164,7 +165,7 @@ struct DiscoElencoCompatto: View {
                 Text(d.artista).font(.headline)
                 Text([d.titolo, d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
-                let altri = [d.formato, d.etichetta, d.stato, d.statoAcquisto, d.condizioni, Fmt.data(d.dataAcquisto),
+                let altri = [d.formato, d.stampa, d.etichetta, d.stato, d.statoAcquisto, d.condizioni, Fmt.data(d.dataAcquisto),
                              Fmt.prezzo(d.prezzo)]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(altri.joined(separator: " · "))

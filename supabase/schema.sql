@@ -188,3 +188,6 @@ alter table public.dischi add constraint dischi_formato_check
 alter table public.dischi drop constraint if exists dischi_formato_check;
 alter table public.dischi add constraint dischi_formato_check
   check (formato <> '' and string_to_array(formato, ', ') <@ array['Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Digitale','Streaming','Altro']);
+
+-- Stampa: "1ª stampa inglese (1973)", "Ristampa europea (2016)"…
+alter table public.dischi add column if not exists stampa text;
