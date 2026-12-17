@@ -1328,3 +1328,164 @@ for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('c
 // Mostra il login se non c'è sessione
 const { data: { session } } = await sb.auth.getSession();
 if (!session) $('#auth').hidden = false;
+
+// ---------- Importa da Discogs ----------
+// Legge la collezione dell'account collegato ("Collega Discogs") e la confronta con i dischi presenti:
+//  - disco nuovo → lo aggiunge (dati, formato, tracce, copertina);
+//  - disco già presente → aggiunge solo i formati mancanti e, se mancano, le tracce (e la copertina);
+//  - altrimenti lo lascia com'è.
+// Discogs permette circa 60 richieste al minuto: una chiamata ogni 1,1 secondi.
+const imp = { gruppi: [], stop: false, inCorso: false, ultima: 0 };
+const chiaveAlbum = (artista, titolo) =>
+  `${normTxt(artista).replace(/^the /, '')}|${normTxt(titoloPulito(titolo) || titolo).replace(/^the /, '')}`;
+async function turnoDiscogs(ms = 1100) {
+  const attesa = imp.ultima + ms - Date.now();
+  if (attesa > 0) await new Promise((r) => setTimeout(r, attesa));
+  imp.ultima = Date.now();
+}
+async function chiamaDiscogs(body) {
+  const { data, error } = await sb.functions.invoke('discogs-collezione', { body });
+  if (error) throw new Error('Discogs non risponde: riprova tra poco.');
+  if (data?.errore) throw new Error(data.messaggio || data.errore);
+  return data;
+}
+const ordinaFormati = (lista) => FORMATI.filter((f) => lista.includes(f));
+function statoImport(testo, fatti, totale) {
+  $('#imp-stato').textContent = testo;
+  const b = $('#imp-barra');
+  b.hidden = totale == null;
+  if (totale != null) { b.max = Math.max(totale, 1); b.value = fatti; }
+}
+function riepilogoImport() {
+  const g = imp.gruppi;
+  const nuovi = g.filter((x) => !x.esistente), agg = g.filter((x) => x.esistente && (x.mancanti.length || x.senzaTracce));
+  const pres = g.filter((x) => x.esistente && !x.mancanti.length && !x.senzaTracce);
+  const voce = (x, extra = '') => `<li><b>${esc(x.artista)}</b> – ${esc(x.titolo)} <span class="muted">${esc(extra)}</span></li>`;
+  const lista = (titolo, el, fn, aperta) => (el.length ? `<details${aperta ? ' open' : ''}><summary>${titolo} (${el.length})</summary><ul>${el.map(fn).join('')}</ul></details>` : '');
+  $('#imp-riepilogo').innerHTML =
+    lista('Nuovi da aggiungere', nuovi, (x) => voce(x, x.formati.join(', ')), true) +
+    lista('Già presenti: da completare', agg, (x) => voce(x, [x.mancanti.length ? `+ ${x.mancanti.join(', ')}` : '', x.senzaTracce ? '+ tracce' : ''].filter(Boolean).join(' · ')), true) +
+    lista('Già presenti e completi', pres, (x) => voce(x), false);
+  return { nuovi: nuovi.length, agg: agg.length, pres: pres.length };
+}
+async function apriImport() {
+  if (imp.inCorso) { $('#dlg-import').showModal(); return; }
+  imp.gruppi = []; imp.stop = false;
+  $('#imp-riepilogo').innerHTML = ''; $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
+  $('#imp-chiudi').textContent = 'Chiudi';
+  $('#dlg-import').showModal();
+  imp.inCorso = true;
+  try {
+    // 1) Legge tutta la collezione (100 dischi per pagina)
+    const tutti = [];
+    let p = 1, pagine = 1;
+    do {
+      statoImport(`Leggo la collezione Discogs… pagina ${p}${pagine > 1 ? ` di ${pagine}` : ''}`, p - 1, pagine);
+      await turnoDiscogs(2500); // ogni pagina fa più richieste a Discogs
+      const j = await chiamaDiscogs({ azione: 'pagina', pagina: p });
+      pagine = j.pagine; tutti.push(...j.dischi);
+      p++;
+    } while (p <= pagine && !imp.stop && $('#dlg-import').open);
+    if (imp.stop || !$('#dlg-import').open) { statoImport('Importazione annullata.'); return; }
+    // 2) Confronta con i dischi presenti (stesso artista e titolo, anche se cambia il formato)
+    const presenti = new Map();
+    for (const d of dischi) { const k = chiaveAlbum(d.artista, d.titolo); if (!presenti.has(k)) presenti.set(k, d); }
+    const gruppi = new Map();
+    for (const x of tutti) {
+      const k = chiaveAlbum(x.artista, x.titolo);
+      if (!gruppi.has(k)) gruppi.set(k, { ...x, edizioni: [], formati: [], esistente: presenti.get(k) ?? null });
+      const g = gruppi.get(k);
+      g.edizioni.push(x);
+      g.formati = ordinaFormati([...new Set([...g.formati, ...x.formati])]);
+    }
+    imp.gruppi = [...gruppi.values()].map((g) => ({
+      ...g,
+      mancanti: g.esistente ? g.formati.filter((f) => !formatiDi(g.esistente.formato).includes(f)) : [],
+      senzaTracce: !!g.esistente && !g.esistente.tracce?.length,
+    }));
+    const n = riepilogoImport();
+    statoImport(`Su Discogs ci sono ${tutti.length} dischi: ${n.nuovi} nuovi, ${n.agg} già presenti da completare, ${n.pres} già presenti e completi.`);
+    if (n.nuovi + n.agg) {
+      $('#imp-via').hidden = false; $('#imp-opzioni').hidden = false;
+      $('#imp-via').textContent = `Importa (${n.nuovi + n.agg})`;
+      const min = Math.ceil((n.nuovi + n.agg) * 1.3 / 60);
+      $('#imp-stato').textContent += ` Ci vorranno circa ${min} minut${min === 1 ? 'o' : 'i'}: tieni aperta questa finestra.`;
+    }
+  } catch (e) {
+    statoImport(e.message);
+  } finally {
+    imp.inCorso = false;
+  }
+}
+async function copertinaDiscogs(url) {
+  if (!url || /spacer\.gif/.test(url)) return null;
+  const { data, error } = await sb.functions.invoke('discogs-collezione', { body: { azione: 'copertina', url } });
+  if (error || !(data instanceof Blob)) return null;
+  const blob = await resizeImage(data, 800);
+  const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+  const up = await sb.storage.from('copertine').upload(path, blob, { contentType: 'image/jpeg' });
+  return up.error ? null : path;
+}
+async function eseguiImport() {
+  const lavoro = imp.gruppi.filter((g) => !g.esistente || g.mancanti.length || g.senzaTracce);
+  const copertine = $('#imp-copertine').checked;
+  imp.inCorso = true; imp.stop = false;
+  $('#imp-via').hidden = true; $('#imp-opzioni').hidden = true;
+  $('#imp-chiudi').textContent = 'Interrompi';
+  let aggiunti = 0, aggiornati = 0;
+  const errori = [];
+  try {
+    for (let i = 0; i < lavoro.length && !imp.stop; i++) {
+      const g = lavoro[i];
+      statoImport(`${i + 1} di ${lavoro.length}: ${g.artista} – ${g.titolo}`, i, lavoro.length);
+      try {
+        // Tracce: per i nuovi e per i presenti che non le hanno
+        let tracce = null;
+        if (!g.esistente || g.senzaTracce) {
+          await turnoDiscogs();
+          tracce = (await chiamaDiscogs({ azione: 'tracce', release: g.release })).tracce;
+        }
+        if (!g.esistente) {
+          const row = {
+            artista: g.artista, titolo: g.titolo, anno: g.anno, formato: g.formati.join(', '),
+            etichetta: g.etichetta, numero_catalogo: g.catno, genere: g.genere, stato: 'Acquistato',
+            condizioni: CONDIZIONI.includes(g.condizioni) ? g.condizioni : null,
+            annotazioni: g.note, tracce: tracce?.length ? tracce : null,
+          };
+          if (copertine) row.copertina_path = await copertinaDiscogs(g.copertina);
+          const { error } = await sb.from('dischi').insert(row);
+          if (error) throw error;
+          aggiunti++;
+        } else {
+          const d = g.esistente, mod = {};
+          if (g.mancanti.length) mod.formato = ordinaFormati([...formatiDi(d.formato), ...g.mancanti]).join(', ');
+          if (g.senzaTracce && tracce?.length) mod.tracce = tracce;
+          if (copertine && !d.copertina_path) { const c = await copertinaDiscogs(g.copertina); if (c) mod.copertina_path = c; }
+          if (Object.keys(mod).length) {
+            const { error } = await sb.from('dischi').update(mod).eq('id', d.id);
+            if (error) throw error;
+            aggiornati++;
+          }
+        }
+      } catch (e) {
+        errori.push(`${g.artista} – ${g.titolo}: ${errText(e)}`);
+        if (/ricollega|Collega prima/i.test(e.message)) break;
+      }
+    }
+  } finally {
+    imp.inCorso = false;
+    $('#imp-chiudi').textContent = 'Chiudi';
+    statoImport(`${imp.stop ? 'Importazione interrotta. ' : 'Importazione finita. '}Aggiunti ${aggiunti} dischi, completati ${aggiornati}.` +
+      (errori.length ? ` Non riusciti: ${errori.length}.` : ''), 1, 1);
+    $('#imp-riepilogo').innerHTML = errori.length
+      ? `<details open><summary>Non riusciti (${errori.length})</summary><ul>${errori.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+    await loadAll();
+  }
+}
+$('#importa-discogs').addEventListener('click', apriImport);
+$('#imp-via').addEventListener('click', eseguiImport);
+$('#imp-chiudi').addEventListener('click', () => {
+  if (imp.inCorso) { imp.stop = true; $('#imp-chiudi').textContent = 'Interrompo…'; return; }
+  $('#dlg-import').close();
+});
+$('#dlg-import').addEventListener('cancel', (e) => { if (imp.inCorso) { e.preventDefault(); imp.stop = true; } });

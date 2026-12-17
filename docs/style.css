@@ -405,3 +405,18 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
 .formati-scelte .scelta:has(input:checked){border-color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,var(--bg));color:var(--teal)}
 .formati-scelte input{margin:0;accent-color:var(--teal)}
 .formati-scelte .scelta{height:34px;min-height:0;padding:0 12px;box-sizing:border-box;font-size:14px;line-height:1}
+/* Importa da Discogs */
+.import{padding:24px;display:grid;gap:12px}
+.import h2{margin:0}
+.import progress{width:100%;height:10px;accent-color:var(--red)}
+#imp-riepilogo{display:grid;gap:8px;max-height:50vh;overflow:auto}
+#imp-riepilogo summary{cursor:pointer;font-weight:600}
+#imp-riepilogo ul{margin:6px 0 0;padding-left:20px;display:grid;gap:3px;font-size:14px}
+.imp-opz{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:400}
+.import .imp-opz{display:flex;align-items:center;gap:8px;font-size:14px}
+.import .imp-opz input{width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--red)}
+.import progress[hidden]{display:none}
+.import,#imp-riepilogo{align-content:start}
+#imp-riepilogo details,#imp-riepilogo summary{margin:0}
+.import #imp-stato{margin:0}
+@media(max-width:600px){.solo-largo{display:none}}
