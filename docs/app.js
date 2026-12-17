@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Altro'];
+const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Digitale', 'Streaming', 'Altro'];
 const CONDIZIONI = ['Mint', 'Near Mint', 'VG+', 'VG', 'Good', 'Fair', 'Poor'];
 const STATO_ACQUISTO = ['Nuovo', 'Usato'];
 const STATI = ['Acquistato', 'Desiderato', 'Osservato'];
@@ -572,6 +572,7 @@ const mbFormato = (r) => {
   if (/Vinyl/i.test(f)) return tipo === 'Album' || !/12"/.test(f) ? 'Vinile LP' : 'Vinile 12"';
   if (/CD/i.test(f)) return 'CD';
   if (/Cassette/i.test(f)) return 'Cassetta';
+  if (/Digital Media/i.test(f)) return 'Digitale';
   return '';
 };
 const mbEtichetta = (r) => [...new Set((r['label-info'] ?? []).map((l) => l.label?.name).filter(Boolean))].join(' / ');

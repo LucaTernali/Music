@@ -12,7 +12,7 @@ create table if not exists public.dischi (
   titolo           text not null,
   anno             int  check (anno between 1880 and 2100),
   formato          text not null default 'Vinile LP'
-                   check (formato in ('Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Altro')),
+                   check (formato in ('Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Digitale','Streaming','Altro')),
   etichetta        text,
   numero_catalogo  text,
   genere           text,
@@ -178,3 +178,8 @@ alter table public.spotify_collegamenti enable row level security;
 revoke all on public.spotify_collegamenti from anon, authenticated;
 grant select, insert, update, delete on public.spotify_collegamenti to service_role;
 grant select, insert, update, delete on public.impostazioni to service_role;
+
+-- Formati "Digitale" e "Streaming" (dopo Box set)
+alter table public.dischi drop constraint if exists dischi_formato_check;
+alter table public.dischi add constraint dischi_formato_check
+  check (formato in ('Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Digitale','Streaming','Altro'));

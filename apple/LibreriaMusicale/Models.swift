@@ -2,7 +2,7 @@ import Foundation
 
 enum Formato: String, CaseIterable, Identifiable {
     case lp = "Vinile LP", sette = "Vinile 7\"", dodici = "Vinile 12\"", cd = "CD",
-         cassetta = "Cassetta", box = "Box set", altro = "Altro"
+         cassetta = "Cassetta", box = "Box set", digitale = "Digitale", streaming = "Streaming", altro = "Altro"
     var id: String { rawValue }
 }
 

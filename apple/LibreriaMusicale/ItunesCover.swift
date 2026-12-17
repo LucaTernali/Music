@@ -170,6 +170,7 @@ struct MBEdizione: Decodable, Identifiable, Hashable {
         }
         if f.contains("CD") { return Formato.cd.rawValue }
         if f.localizedCaseInsensitiveContains("cassette") { return Formato.cassetta.rawValue }
+        if f.localizedCaseInsensitiveContains("digital media") { return Formato.digitale.rawValue }
         return ""
     }
     var descrizione: String { [anno, country ?? "", formati, etichetta, catalogo].filter { !$0.isEmpty }.joined(separator: " · ") }
