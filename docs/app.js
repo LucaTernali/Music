@@ -4,6 +4,9 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const FORMATI = ['Vinile LP', 'Vinile 7"', 'Vinile 12"', 'CD', 'Cassetta', 'Box set', 'Digitale', 'Streaming', 'Altro'];
+// Un disco può avere più formati: nel database sono separati da virgola ("Vinile LP, CD")
+const formatiDi = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const tagFormati = (d) => formatiDi(d.formato).map((f) => `<span class="tag fmt">${esc(f)}</span>`).join('');
 const CONDIZIONI = ['Mint', 'Near Mint', 'VG+', 'VG', 'Good', 'Fair', 'Poor'];
 const STATO_ACQUISTO = ['Nuovo', 'Usato'];
 const STATI = ['Acquistato', 'Desiderato', 'Osservato'];
@@ -279,7 +282,7 @@ function refreshFilters() {
   fillFilter('#f-artista', uniq(dischi.map((d) => d.artista)).sort(coll.compare), 'Tutti');
   fillFilter('#f-anno', uniq(dischi.map((d) => d.anno)).sort((a, b) => b - a), 'Tutti');
   fillFilter('#f-genere', uniq(dischi.map((d) => d.genere)).sort(coll.compare), 'Tutti');
-  fillFilter('#f-formato', FORMATI.filter((f) => dischi.some((d) => d.formato === f)), 'Tutti');
+  fillFilter('#f-formato', FORMATI.filter((f) => dischi.some((d) => formatiDi(d.formato).includes(f))), 'Tutti');
   fillFilter('#f-stato', STATI, 'Tutti');
 }
 
@@ -326,7 +329,7 @@ function renderDischi() {
     (!fa || d.artista === fa) &&
     (!fy || String(d.anno) === fy) &&
     (!fg || d.genere === fg) &&
-    (!ff || d.formato === ff) &&
+    (!ff || formatiDi(d.formato).includes(ff)) &&
     (!fs || (d.stato ?? 'Acquistato') === fs) &&
     (!q || [d.artista, d.titolo, d.etichetta, d.genere, d.note, d.annotazioni, d.numero_catalogo, d.posizione].some((v) => v && v.toLowerCase().includes(q))));
   const coll = new Intl.Collator('it', { sensitivity: 'base' });
@@ -382,7 +385,7 @@ function renderDischi() {
     <button class="card" data-id="${esc(d.id)}">
       <div class="cover">${coverHTML(d)}</div>
       <div><div class="a">${esc(d.artista)}</div><div class="t">${esc(d.titolo)}${d.anno ? ' · ' + esc(d.anno) : ''}</div></div>
-      <div class="tags"><span class="tag fmt">${esc(d.formato)}</span>${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}${pulsantePlay(d)}</div>
+      <div class="tags">${tagFormati(d)}${d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : ''}${pulsantePlay(d)}</div>
     </button>`).join('');
 
   fillSuggestions();
@@ -427,7 +430,15 @@ $('#v-list').setAttribute('aria-pressed', String(vista === 'elenco'));
 $('#add-disco').addEventListener('click', () => openDisco(null));
 
 const fd = $('#form-disco');
-fd.formato.innerHTML = opts(FORMATI);
+// Formato: caselle da spuntare; il campo nascosto "formato" legge e scrive "Vinile LP, CD"
+$('#formati-scelte').innerHTML = FORMATI.map((f) => `<label class="scelta"><input type="checkbox" value="${esc(f)}"> ${esc(f)}</label>`).join('');
+{
+  const scelte = () => [...$('#formati-scelte').querySelectorAll('input')];
+  Object.defineProperty(fd.formato, 'value', {
+    get: () => scelte().filter((c) => c.checked).map((c) => c.value).join(', '),
+    set: (v) => { const l = formatiDi(v); for (const c of scelte()) c.checked = l.includes(c.value); },
+  });
+}
 fd.condizioni.innerHTML = opts(CONDIZIONI, '—');
 fd.stato_acquisto.innerHTML = opts(STATO_ACQUISTO, '—');
 fd.stato.innerHTML = opts(STATI);
@@ -447,7 +458,7 @@ function viewDisco(d) {
   $('#view-titolo').textContent = d.titolo;
   $('#view-sub').textContent = [d.anno, d.genere].filter(Boolean).join(' · ');
   $('#view-tags').innerHTML = [
-    `<span class="tag fmt">${esc(d.formato)}</span>`,
+    tagFormati(d),
     d.stato && d.stato !== 'Acquistato' ? `<span class="tag">${esc(d.stato)}</span>` : '',
     d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : '',
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
@@ -1061,7 +1072,7 @@ $('#web-dati').addEventListener('change', (e) => { if (e.target.dataset?.k) web.
 
 // ---------- Apri su Amazon (il prezzo lo scrivi tu: Amazon non permette di leggerlo) ----------
 $('#amazon-apri').addEventListener('click', () => {
-  const parola = { 'Vinile LP': 'vinile', 'Vinile 7"': 'vinile 7', 'Vinile 12"': 'vinile', CD: 'cd', Cassetta: 'musicassetta' }[fd.formato.value] || '';
+  const parola = { 'Vinile LP': 'vinile', 'Vinile 7"': 'vinile 7', 'Vinile 12"': 'vinile', CD: 'cd', Cassetta: 'musicassetta' }[formatiDi(fd.formato.value)[0]] || '';
   const url = web.asin
     ? `https://www.amazon.it/dp/${encodeURIComponent(web.asin)}`
     : `https://www.amazon.it/s?k=${encodeURIComponent([fd.artista.value, fd.titolo.value, parola].map((s) => s.trim()).filter(Boolean).join(' '))}`;
@@ -1120,6 +1131,7 @@ function formValues(form) {
 fd.addEventListener('submit', async (e) => {
   e.preventDefault();
   const row = formValues(fd);
+  if (!row.formato) { toast('Scegli almeno un formato.'); $('#formati-scelte input')?.focus(); return; }
   row.tracce = leggiTracce(fd.tracce.value); // dal testo "N | Titolo | Durata" alla lista
   const btn = fd.querySelector('[type=submit]');
   btn.disabled = true;

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.17-4">
+<link rel="stylesheet" href="style.css?v=2026.12.17-5">
 </head>
 <body>
 
@@ -135,7 +135,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.17-4</p>
+  <p class="version">Versione 2026.12.17-5</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -199,7 +199,9 @@
       <label>Artista * <input name="artista" list="artisti" autocomplete="off" required></label>
       <label>Titolo * <input name="titolo" required></label>
       <label>Anno <input name="anno" type="number" min="1880" max="2100" inputmode="numeric"></label>
-      <label>Formato <select name="formato"></select></label>
+      <fieldset class="formati wide"><legend>Formato <span class="muted">(anche più di uno)</span></legend>
+        <input type="hidden" name="formato"><div class="formati-scelte" id="formati-scelte"></div>
+      </fieldset>
       <label>Etichetta <input name="etichetta" list="etichette" autocomplete="off"></label>
       <label>Stato <select name="stato"></select></label>
       <label>N. catalogo <input name="numero_catalogo"></label>
@@ -280,6 +282,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.17-4"></script>
+<script type="module" src="app.js?v=2026.12.17-5"></script>
 </body>
 </html>

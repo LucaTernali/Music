@@ -4,6 +4,15 @@ enum Formato: String, CaseIterable, Identifiable {
     case lp = "Vinile LP", sette = "Vinile 7\"", dodici = "Vinile 12\"", cd = "CD",
          cassetta = "Cassetta", box = "Box set", digitale = "Digitale", streaming = "Streaming", altro = "Altro"
     var id: String { rawValue }
+
+    /// Un disco può avere più formati: nel database sono separati da virgola ("Vinile LP, CD")
+    static func elenco(_ s: String) -> [String] {
+        s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+    /// Unisce i formati scelti nell'ordine dell'elenco
+    static func unisci(_ scelti: Set<String>) -> String {
+        allCases.map(\.rawValue).filter { scelti.contains($0) }.joined(separator: ", ")
+    }
 }
 
 enum Condizioni: String, CaseIterable, Identifiable {

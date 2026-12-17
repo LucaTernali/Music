@@ -107,7 +107,7 @@ struct DiscoDetailView: View {
             let sotto = [d.anno.map { String($0) }, d.genere].compactMap { $0 }.joined(separator: " · ")
             if !sotto.isEmpty { Text(sotto).font(.title3).foregroundStyle(.secondary) }
             HStack(spacing: 6) {
-                Tag(text: d.formato, accent: true)
+                ForEach(Formato.elenco(d.formato), id: \.self) { Tag(text: $0, accent: true) }
                 if d.stato != StatoDisco.acquistato.rawValue { Tag(text: d.stato) }
                 if let c = d.condizioni { Tag(text: c) }
                 if let s = d.statoAcquisto { Tag(text: s) }

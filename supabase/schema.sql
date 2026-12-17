@@ -183,3 +183,8 @@ grant select, insert, update, delete on public.impostazioni to service_role;
 alter table public.dischi drop constraint if exists dischi_formato_check;
 alter table public.dischi add constraint dischi_formato_check
   check (formato in ('Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Digitale','Streaming','Altro'));
+
+-- Più formati per disco, separati da virgola ("Vinile LP, CD")
+alter table public.dischi drop constraint if exists dischi_formato_check;
+alter table public.dischi add constraint dischi_formato_check
+  check (formato <> '' and string_to_array(formato, ', ') <@ array['Vinile LP','Vinile 7"','Vinile 12"','CD','Cassetta','Box set','Digitale','Streaming','Altro']);

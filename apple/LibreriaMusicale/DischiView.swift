@@ -34,7 +34,7 @@ struct DischiView: View {
     private var filtered: [Disco] {
         let q = search.trimmingCharacters(in: .whitespaces)
         var list = store.dischi.filter { d in
-            (formato == nil || d.formato == formato) &&
+            (formato == nil || Formato.elenco(d.formato).contains(formato!)) &&
             (stato == nil || d.stato == stato) &&
             (artista == nil || d.artista == artista) &&
             (anno == nil || d.anno == anno) &&
@@ -185,7 +185,7 @@ struct DiscoCard: View {
             Text(disco.titolo + (disco.anno.map { " · \($0)" } ?? ""))
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 4) {
-                Tag(text: disco.formato, accent: true)
+                ForEach(Formato.elenco(disco.formato), id: \.self) { Tag(text: $0, accent: true) }
                 if let c = disco.condizioni { Tag(text: c) }
                 Spacer(minLength: 0)
                 PlayDisco(disco: disco)   // ▶ sotto a destra
@@ -292,9 +292,7 @@ struct DiscoEditView: View {
                     SuggestField(title: "Artista *", text: $disco.artista, suggestions: store.artistiUsati)
                     TextField("Titolo *", text: $disco.titolo)
                     TextField("Anno", value: $disco.anno, format: .number.grouping(.never))
-                    Picker("Formato", selection: $disco.formato) {
-                        ForEach(Formato.allCases) { Text($0.rawValue).tag($0.rawValue) }
-                    }
+                    SceltaFormati(formato: $disco.formato)
                     SuggestField(title: "Etichetta", text: $disco.etichetta.orEmpty, suggestions: store.etichetteUsate)
                     Picker("Stato", selection: $disco.stato) {
                         ForEach(StatoDisco.allCases) { Text($0.rawValue).tag($0.rawValue) }
@@ -349,7 +347,7 @@ struct DiscoEditView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salva") { Task { await save() } }
-                        .disabled(busy || disco.artista.isEmpty || disco.titolo.isEmpty)
+                        .disabled(busy || disco.artista.isEmpty || disco.titolo.isEmpty || disco.formato.isEmpty)
                 }
             }
             .confirmationDialog("Eliminare questo disco?", isPresented: $confirmDelete) {
@@ -383,7 +381,7 @@ struct DiscoEditView: View {
     private var amazonURL: URL {
         if let asin, !asin.isEmpty, let u = URL(string: "https://www.amazon.it/dp/\(asin)") { return u }
         let parola = [Formato.lp.rawValue: "vinile", Formato.sette.rawValue: "vinile 7", Formato.dodici.rawValue: "vinile",
-                      Formato.cd.rawValue: "cd", Formato.cassetta.rawValue: "musicassetta"][disco.formato] ?? ""
+                      Formato.cd.rawValue: "cd", Formato.cassetta.rawValue: "musicassetta"][Formato.elenco(disco.formato).first ?? ""] ?? ""
         var c = URLComponents(string: "https://www.amazon.it/s")!
         c.queryItems = [.init(name: "k", value: [disco.artista, disco.titolo, parola].filter { !$0.isEmpty }.joined(separator: " "))]
         return c.url!
@@ -428,5 +426,41 @@ struct OptionalDatePicker: View {
         } else {
             Button("Aggiungi \(title.lowercased())") { text = DateText.today }
         }
+    }
+}
+
+/// Formato: più scelte (per esempio Vinile LP e CD), come caselle da toccare.
+struct SceltaFormati: View {
+    @Binding var formato: String
+
+    var body: some View {
+        let scelti = Set(Formato.elenco(formato))
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Formato (anche più di uno)").font(.callout)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], alignment: .leading, spacing: 6) {
+                ForEach(Formato.allCases) { f in
+                    let on = scelti.contains(f.rawValue)
+                    Button {
+                        var s = scelti
+                        if on { s.remove(f.rawValue) } else { s.insert(f.rawValue) }
+                        formato = Formato.unisci(s)
+                    } label: {
+                        Label(f.rawValue, systemImage: on ? "checkmark.circle.fill" : "circle")
+                            .font(.callout.weight(on ? .semibold : .regular))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(on ? Color.teal.opacity(0.15) : Color.secondary.opacity(0.08), in: Capsule())
+                            .foregroundStyle(on ? Color.teal : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            if scelti.isEmpty {
+                Text("Scegli almeno un formato.").font(.caption).foregroundStyle(Color.vinile)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
