@@ -486,7 +486,7 @@ function viewDisco(d) {
   const righe = [
     [['Edizione', d.stampa], ['Etichetta', d.etichetta], ['Stato', d.stato]],
     [['Acquistato il', fmtData(d.data_acquisto)], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione]],
-    [['Prezzo acquisto', fmtPrezzo(d.prezzo)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)]],
+    [['Prezzo\nacquisto', fmtPrezzo(d.prezzo)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)]],
   ]; // tutti i campi sempre al loro posto: se vuoti mostrano —
   $('#view-dl').innerHTML = righe.map((r) => `<div class="riga">${r.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd${v ? '' : ' class="muted"'}>${esc(v || '—')}</dd></div>`).join('')}</div>`).join('');
   $('#view-note-box').hidden = !d.note;
