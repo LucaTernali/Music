@@ -327,6 +327,10 @@ struct DiscoEditView: View {
                     }
                     TextField("Posizione (es. Scaffale A, ripiano 2)", text: $disco.posizione.orEmpty)
                     OptionalDatePicker(title: "Data acquisto", text: $disco.dataAcquisto)
+                    Picker("Comprato", selection: $disco.statoAcquisto) {
+                        Text("—").tag(String?.none)
+                        ForEach(StatoAcquisto.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
+                    }
                     TextField("Prezzo acquisto (€)", value: $disco.prezzo, format: .number.precision(.fractionLength(0...2)))
                     HStack {
                         TextField("Prezzo riferimento Amazon (€)", value: $disco.prezzoAmazon, format: .number.precision(.fractionLength(0...2)))
@@ -335,10 +339,6 @@ struct DiscoEditView: View {
                             .help("Apre Amazon.it su questo disco: guarda il prezzo e scrivilo qui")
                     }
                     TextField("Prezzo stimato Discogs (€)", value: $disco.prezzoDiscogs, format: .number.precision(.fractionLength(0...2)))
-                    Picker("Comprato", selection: $disco.statoAcquisto) {
-                        Text("—").tag(String?.none)
-                        ForEach(StatoAcquisto.allCases) { Text($0.rawValue).tag(String?.some($0.rawValue)) }
-                    }
                 }
                 Section("Luogo acquisto") {
                     TextField("Es. negozio, mercatino, Discogs, regalo…", text: $disco.note.orEmpty, axis: .vertical).lineLimit(3...8)

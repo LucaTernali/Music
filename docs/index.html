@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.29-3">
+<link rel="stylesheet" href="style.css?v=2026.12.29-4">
 </head>
 <body>
 
@@ -139,7 +139,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.29-3</p>
+  <p class="version">Versione 2026.12.29-4</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -215,10 +215,10 @@
       <label>Condizioni <select name="condizioni"></select></label>
       <label>Posizione <input name="posizione" placeholder="Es. Scaffale A, ripiano 2"></label>
       <label>Data acquisto <span class="con-pulsante con-data"><input name="data_acquisto" type="hidden"><input id="data-acq" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off" maxlength="10"><button type="button" class="ghost" id="data-oggi" title="Imposta la data di oggi">Oggi</button><button type="button" class="ghost" id="data-cal" title="Scegli dal calendario" aria-label="Calendario">📅</button><input type="date" id="data-cal-in" tabindex="-1" aria-hidden="true"></span></label>
+      <label>Comprato <select name="stato_acquisto"></select></label>
       <label>Prezzo acquisto (€) <input name="prezzo" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Prezzo riferimento Amazon (€) <span class="con-pulsante"><input name="prezzo_amazon" type="number" min="0" step="0.01" inputmode="decimal"><button type="button" class="ghost" id="amazon-apri" title="Apre Amazon.it su questo disco: guarda il prezzo e scrivilo qui">Amazon ↗</button></span></label>
       <label>Prezzo stimato Discogs (€) <input name="prezzo_discogs" type="number" min="0" step="0.01" inputmode="decimal"></label>
-      <label>Comprato <select name="stato_acquisto"></select></label>
       <label class="wide">Luogo acquisto <textarea name="note" rows="3" placeholder="Es. negozio, mercatino, Discogs, regalo…"></textarea></label>
       <label class="wide">Note <textarea name="annotazioni" rows="3"></textarea></label>
       <label class="wide">Tracce <span class="muted campo-aiuto">una per riga: numero | titolo | durata — si compilano da “Dal web”</span>
@@ -382,6 +382,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.29-3"></script>
+<script type="module" src="app.js?v=2026.12.29-4"></script>
 </body>
 </html>
