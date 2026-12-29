@@ -2709,10 +2709,9 @@ $('#pz-via').addEventListener('click', () => {
 });
 $('#pz-chiudi').addEventListener('click', () => { pz.stop = true; $('#dlg-prezzi').close(); });
 
-// ---------------- Finestra Nuovo / Modifica disco spostabile (trascinando il titolo) ----------------
+// ---------------- Finestre spostabili: Nuovo / Modifica disco e scheda del disco ----------------
 // Su schermi grandi con mouse o trackpad; doppio clic sul titolo la rimette al centro.
-(() => {
-  const dlg = $('#dlg-disco'), barra = $('#dlg-disco-title');
+function finestraMobile(dlg, barra) {
   const puoi = () => matchMedia('(min-width: 700px) and (pointer: fine)').matches;
   const alCentro = () => { for (const k of ['margin', 'left', 'top', 'right', 'bottom', 'maxHeight']) dlg.style[k] = ''; };
   let inizio = null;
@@ -2737,4 +2736,6 @@ $('#pz-chiudi').addEventListener('click', () => { pz.stop = true; $('#dlg-prezzi
   barra.addEventListener('pointercancel', fine);
   barra.addEventListener('dblclick', alCentro);
   dlg.addEventListener('close', alCentro);
-})();
+}
+finestraMobile($('#dlg-disco'), $('#dlg-disco-title'));
+finestraMobile($('#dlg-view'), $('#view-maniglia'));
