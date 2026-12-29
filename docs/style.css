@@ -514,3 +514,8 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
   .maniglia{display:block;position:sticky;top:0;z-index:3;height:30px;margin-bottom:-30px;cursor:move;user-select:none;-webkit-user-select:none;background:linear-gradient(var(--bg) 60%,transparent);border-radius:18px 18px 0 0}
   .maniglia::after{content:'⠿ trascina per spostare';position:absolute;right:24px;top:8px;font-size:12px;color:var(--muted)}
 }
+
+/* Scheda disco: dati a righe fisse di 3 */
+.view-dl{grid-template-columns:1fr}
+.view-dl .riga{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px}
+@media (max-width:520px){.view-dl .riga{grid-template-columns:repeat(2,minmax(0,1fr))}}

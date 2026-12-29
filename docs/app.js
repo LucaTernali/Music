@@ -482,12 +482,13 @@ function viewDisco(d) {
     d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : '',
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
   ].join('');
-  const campi = [
-    ['Edizione', d.stampa], ['Stato', d.stato], ['Etichetta', d.etichetta], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione],
-    ['Acquistato il', fmtData(d.data_acquisto)], ['Prezzo acquisto', fmtPrezzo(d.prezzo)],
-    ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)], ['Comprato', d.stato_acquisto],
-  ].filter(([, v]) => v);
-  $('#view-dl').innerHTML = campi.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  // Righe della scheda: ogni gruppo va a capo; i campi vuoti non si mostrano
+  const righe = [
+    [['Etichetta', d.etichetta], ['Stato', d.stato], ['Acquistato il', fmtData(d.data_acquisto)]],
+    [['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione], ['Edizione', d.stampa]],
+    [['Prezzo acquisto', fmtPrezzo(d.prezzo)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)]],
+  ].map((r) => r.filter(([, v]) => v)).filter((r) => r.length);
+  $('#view-dl').innerHTML = righe.map((r) => `<div class="riga">${r.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</div>`).join('');
   $('#view-note-box').hidden = !d.note;
   $('#view-note').textContent = d.note ?? '';
   $('#view-annot-box').hidden = !d.annotazioni;
