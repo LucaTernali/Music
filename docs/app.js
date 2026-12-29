@@ -2708,3 +2708,33 @@ $('#pz-via').addEventListener('click', () => {
   ricalcolaPrezzi();
 });
 $('#pz-chiudi').addEventListener('click', () => { pz.stop = true; $('#dlg-prezzi').close(); });
+
+// ---------------- Finestra Nuovo / Modifica disco spostabile (trascinando il titolo) ----------------
+// Su schermi grandi con mouse o trackpad; doppio clic sul titolo la rimette al centro.
+(() => {
+  const dlg = $('#dlg-disco'), barra = $('#dlg-disco-title');
+  const puoi = () => matchMedia('(min-width: 700px) and (pointer: fine)').matches;
+  const alCentro = () => { for (const k of ['margin', 'left', 'top', 'right', 'bottom', 'maxHeight']) dlg.style[k] = ''; };
+  let inizio = null;
+  barra.addEventListener('pointerdown', (e) => {
+    if (!puoi() || e.button !== 0) return;
+    const r = dlg.getBoundingClientRect();
+    Object.assign(dlg.style, { margin: '0', left: `${r.left}px`, top: `${r.top}px`, right: 'auto', bottom: 'auto' });
+    inizio = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
+    barra.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  barra.addEventListener('pointermove', (e) => {
+    if (!inizio) return;
+    // resta sempre almeno un pezzo di titolo dentro lo schermo, per poterla riprendere
+    const left = Math.min(Math.max(inizio.left + e.clientX - inizio.x, 80 - inizio.w), innerWidth - 80);
+    const top = Math.min(Math.max(inizio.top + e.clientY - inizio.y, 0), innerHeight - 48);
+    dlg.style.left = `${left}px`; dlg.style.top = `${top}px`;
+    dlg.style.maxHeight = `${Math.max(240, innerHeight - Math.max(top, 0) - 12)}px`; // resta tutta visibile in basso
+  });
+  const fine = () => { inizio = null; };
+  barra.addEventListener('pointerup', fine);
+  barra.addEventListener('pointercancel', fine);
+  barra.addEventListener('dblclick', alCentro);
+  dlg.addEventListener('close', alCentro);
+})();
