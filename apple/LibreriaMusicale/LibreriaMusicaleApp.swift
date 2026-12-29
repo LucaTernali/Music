@@ -38,6 +38,7 @@ extension View {
 @main
 struct LibreriaMusicaleApp: App {
     @State private var store = Store()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -45,6 +46,10 @@ struct LibreriaMusicaleApp: App {
                 .environment(store)
                 .tint(.vinile)
                 .task { await store.observeAuth() }
+                // Tornando nell'app dopo giorni: rinnova i link scaduti delle copertine
+                .onChange(of: scenePhase) { _, fase in
+                    if fase == .active, store.userID != nil { Task { await store.refreshCoverURLs() } }
+                }
             #if os(macOS)
                 .frame(minWidth: 760, minHeight: 520)
             #endif

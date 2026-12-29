@@ -257,13 +257,26 @@ async function loadAll() {
   renderConcerti();
 }
 
+// I link delle copertine valgono 7 giorni: se la pagina resta aperta più a lungo, li rinnovo
+let coverUrlsDel = Date.now();
+const LINK_VALIDI = 6 * 24 * 3600 * 1000;
 async function refreshCoverUrls() {
+  if (Date.now() - coverUrlsDel > LINK_VALIDI) { coverUrls.clear(); coverUrlsDel = Date.now(); }
+  if (!coverUrls.size) coverUrlsDel = Date.now();
   const missing = [...new Set(dischi.map((x) => x.copertina_path).filter((p) => p && !coverUrls.has(p)))];
   if (!missing.length) return;
   const { data, error } = await sb.storage.from('copertine').createSignedUrls(missing, 60 * 60 * 24 * 7);
   if (error) return;
   for (const r of data) if (r.signedUrl) coverUrls.set(r.path, r.signedUrl);
 }
+
+// Tornando sulla pagina dopo giorni (scheda lasciata aperta): link delle copertine scaduti → li rinnovo
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !dischi.length) return;
+  if (Date.now() - coverUrlsDel <= LINK_VALIDI) return;
+  await refreshCoverUrls();
+  renderDischi();
+});
 
 // ---------------- Dischi ----------------
 const FILTRI = ['#f-artista', '#f-anno', '#f-genere', '#f-formato', '#f-stato'];

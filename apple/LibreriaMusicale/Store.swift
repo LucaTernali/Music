@@ -49,7 +49,12 @@ final class Store {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    /// I link delle copertine valgono 7 giorni: se l'app resta aperta più a lungo, li rinnovo
+    private var coverURLsDel = Date()
+
     func refreshCoverURLs() async {
+        if Date().timeIntervalSince(coverURLsDel) > 6 * 24 * 3600 { coverURLs = [:] }
+        if coverURLs.isEmpty { coverURLsDel = Date() }
         for path in Set(dischi.compactMap(\.copertinaPath)) where coverURLs[path] == nil {
             if let url = try? await supabase.storage.from("copertine")
                 .createSignedURL(path: path, expiresIn: 60 * 60 * 24 * 7) {
