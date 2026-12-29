@@ -494,8 +494,16 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
 .pz-riepilogo li{margin:2px 0}
 
 /* Finestra disco spostabile: il titolo resta in alto ed è la "maniglia" */
-#dlg-disco-title{position:sticky;top:-24px;z-index:3;margin:-24px -24px 0;padding:18px 24px 12px;background:var(--bg);border-radius:18px 18px 0 0}
+#dlg-disco-title{position:sticky;top:0;z-index:3;margin:-24px -24px 0;padding:18px 24px 12px;background:var(--bg);border-radius:18px 18px 0 0}
 @media (min-width:700px) and (pointer:fine){
   #dlg-disco-title{cursor:move;user-select:none;-webkit-user-select:none}
   #dlg-disco-title::after{content:'⠿ trascina per spostare';float:right;font-size:12px;font-weight:400;color:var(--muted,#888);margin-top:6px;letter-spacing:0}
+}
+
+/* Modulo disco a 4 colonne sugli schermi larghi */
+.fields .meta{grid-column:1/-1}
+@media (min-width:980px){
+  #dlg-disco{width:min(1120px,calc(100vw - 24px))}
+  #form-disco .fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #form-disco .fields .meta{grid-column:span 2}
 }
