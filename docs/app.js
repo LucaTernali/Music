@@ -484,8 +484,8 @@ function viewDisco(d) {
   ].join('');
   // Righe della scheda: ogni gruppo va a capo; i campi vuoti non si mostrano
   const righe = [
-    [['Etichetta', d.etichetta], ['Stato', d.stato], ['Acquistato il', fmtData(d.data_acquisto)]],
-    [['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione], ['Edizione', d.stampa]],
+    [['Edizione', d.stampa], ['Etichetta', d.etichetta], ['Stato', d.stato]],
+    [['Acquistato il', fmtData(d.data_acquisto)], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione]],
     [['Prezzo acquisto', fmtPrezzo(d.prezzo)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)]],
   ].map((r) => r.filter(([, v]) => v)).filter((r) => r.length);
   $('#view-dl').innerHTML = righe.map((r) => `<div class="riga">${r.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</div>`).join('');
