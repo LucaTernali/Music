@@ -686,7 +686,10 @@ async function caricaTracce() {
   if (!chiave || web.tracce[chiave]) return;
   web.tracce[chiave] = { stato: 'carico' };
   let tr = [], fonte = '';
-  try { if (ed) { tr = await tracceMB(ed); fonte = 'MusicBrainz'; } } catch { /* provo iTunes */ }
+  try {
+    if (ed?.dc) { await dettagliDc(ed); tr = ed.det?.tracce ?? []; fonte = 'Discogs'; }
+    else if (ed) { tr = await tracceMB(ed); fonte = 'MusicBrainz'; }
+  } catch { /* provo iTunes */ }
   if (!tr.length && al) { try { tr = await tracceItunes(al); fonte = 'iTunes'; } catch { /* niente */ } }
   web.tracce[chiave] = tr.length ? { stato: 'ok', tracce: tr, fonte } : { stato: 'no' };
   if ((web.edizione ? `mb:${web.edizione.id}` : web.album ? `it:${web.album.collectionId}` : null) === chiave) mostraDati(false);
@@ -891,18 +894,45 @@ async function mostraEdizioni(artista, titolo) {
     const punti = (x) => (a && normTxt(x['artist-credit']?.map((c) => c.name).join(' ')).includes(a) ? 2 : 0) + (t && normTxt(x.title) === t ? 3 : 0);
     web.mb = ris.map((x, i) => [x, punti(x), i]).sort((p, q) => q[1] - p[1] || (p[0].date || '9999').localeCompare(q[0].date || '9999') || p[2] - q[2]).map((p) => p[0]);
     webMsg('#mb-msg', web.mb.length ? 'Scegli la tua edizione (facoltativo):' : 'Nessuna edizione trovata su MusicBrainz.');
-    $('#mb-list').innerHTML = web.mb.map((r, i) => `
-      <button type="button" class="mb-item" data-i="${i}">
-        <img src="https://coverartarchive.org/release/${esc(r.id)}/front-250" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-        <span class="mb-txt"><b>${esc(r.title)}</b> <span class="muted">${esc(r['artist-credit']?.map((c) => c.name).join(', ') || '')}</span><br>
-        ${esc([r.date?.slice(0, 4), r.country, (r.media ?? []).map((m) => m.format).filter(Boolean).join(' + '), mbEtichetta(r), mbCatalogo(r)].filter(Boolean).join(' · '))}</span>
-      </button>`).join('');
+    $('#mb-list').innerHTML = htmlEdizioni();
   } catch {
     if (mia !== web.mbRicerca) return;
-    webMsg('#mb-msg', 'MusicBrainz non risponde (è spesso occupato).');
-    $('#mb-list').innerHTML = '<button type="button" class="ghost" id="mb-riprova">Riprova MusicBrainz</button>';
+    // MusicBrainz occupato: cerco le stesse edizioni su Discogs (account collegato)
+    webMsg('#mb-msg', 'MusicBrainz non risponde: cerco le edizioni su Discogs…');
+    const riprova = '<button type="button" class="ghost" id="mb-riprova">Riprova MusicBrainz</button>';
+    try {
+      const { data, error } = await sb.functions.invoke('discogs-collezione', { body: { azione: 'cerca', testo: [artista, titolo].filter(Boolean).join(' ') } });
+      if (mia !== web.mbRicerca) return;
+      if (error || data?.errore) throw new Error(data?.messaggio || 'Discogs non risponde');
+      web.mb = (data.risultati ?? []).map(edizioneDaDiscogs);
+      webMsg('#mb-msg', web.mb.length ? 'MusicBrainz non risponde: ecco le edizioni di Discogs. Scegli la tua (facoltativo):'
+        : 'MusicBrainz non risponde e su Discogs non ho trovato edizioni.');
+      $('#mb-list').innerHTML = htmlEdizioni() + riprova;
+    } catch (e) {
+      if (mia !== web.mbRicerca) return;
+      webMsg('#mb-msg', `MusicBrainz non risponde (è spesso occupato) e nemmeno Discogs: ${e.message}`);
+      $('#mb-list').innerHTML = riprova;
+    }
   }
   mostraDati();
+}
+// Edizione trovata su Discogs, con gli stessi nomi di quelle di MusicBrainz dove serve
+const edizioneDaDiscogs = (x) => ({ dc: true, id: `dc${x.release}`, release: x.release, title: x.titolo, artista: x.artista,
+  date: x.anno ? String(x.anno) : '', country: x.paese || '', formatoDc: x.formato || '', etichettaDc: x.etichetta || '', catnoDc: x.catno || '', copertina: x.copertina || '' });
+const htmlEdizioni = () => web.mb.map((r, i) => `
+      <button type="button" class="mb-item" data-i="${i}">
+        <img src="${esc(r.dc ? r.copertina : `https://coverartarchive.org/release/${r.id}/front-250`)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <span class="mb-txt"><b>${esc(r.title)}</b> <span class="muted">${esc(r.dc ? r.artista || '' : r['artist-credit']?.map((c) => c.name).join(', ') || '')}</span><br>
+        ${esc((r.dc ? [r.date, r.country, r.formatoDc, r.etichettaDc, r.catnoDc]
+          : [r.date?.slice(0, 4), r.country, (r.media ?? []).map((m) => m.format).filter(Boolean).join(' + '), mbEtichetta(r), mbCatalogo(r)]).filter(Boolean).join(' · '))}</span>
+      </button>`).join('');
+// Dati completi dell'edizione Discogs (tracce, edizione, formati, genere): una sola richiesta
+function dettagliDc(ed) {
+  ed.detP ??= sb.functions.invoke('discogs-collezione', { body: { azione: 'release', release: ed.release } })
+    .then(({ data, error }) => { ed.det = !error && data && !data.errore ? data : {}; })
+    .catch(() => { ed.det = {}; })
+    .finally(() => { if (web.edizione === ed) mostraDati(false); });
+  return ed.detP;
 }
 
 // Riepilogo dei campi: spuntati quelli vuoti, gli altri si spuntano per sovrascriverli
@@ -913,8 +943,10 @@ async function prezzoDiscogs(ed) {
   web.discogs[ed.id] = { stato: 'carico' };
   try {
     const { data, error } = await sb.functions.invoke('discogs-prezzo', {
-      body: { mbid: ed.id, artista: ed['artist-credit']?.[0]?.name || fd.artista.value.trim(), titolo: ed.title,
-              catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed), condizione: fd.condizioni.value || 'Near Mint' },
+      body: ed.dc
+        ? { release: ed.release, artista: ed.artista || fd.artista.value.trim(), titolo: ed.title, catno: ed.catnoDc, condizione: fd.condizioni.value || 'Near Mint' }
+        : { mbid: ed.id, artista: ed['artist-credit']?.[0]?.name || fd.artista.value.trim(), titolo: ed.title,
+            catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed), condizione: fd.condizioni.value || 'Near Mint' },
     });
     if (error) throw error;
     web.discogs[ed.id] = data?.prezzo != null ? { stato: 'ok', ...data } : { stato: 'no', ...data };
@@ -983,6 +1015,7 @@ function mostraDati(nuovaScelta = true) {
   if (nuovaScelta) web.spunte = {};
   if (!al && !ed) { $('#web-dati').innerHTML = ''; return; }
   if (ed) prezzoDiscogs(ed);
+  if (ed?.dc) dettagliDc(ed);
   caricaTracce();
   const tc = web.tracce[ed ? `mb:${ed.id}` : `it:${al.collectionId}`];
   const dc = ed ? web.discogs[ed.id] : null;
@@ -993,11 +1026,11 @@ function mostraDati(nuovaScelta = true) {
   const v = {
     titolo: ed?.title || titoloPulito(al?.collectionName),
     anno: ed?.date?.slice(0, 4) || al?.releaseDate?.slice(0, 4) || '',
-    etichetta: ed ? mbEtichetta(ed) : etichettaItunes(al?.copyright),
-    numero_catalogo: ed ? mbCatalogo(ed) : '',
-    formato: ed ? mbFormato(ed) : '',
-    stampa: ed ? mbStampa(ed, web.mb) : '',
-    genere: al?.primaryGenreName || '',
+    etichetta: ed?.dc ? ed.det?.etichetta || ed.etichettaDc : ed ? mbEtichetta(ed) : etichettaItunes(al?.copyright),
+    numero_catalogo: ed?.dc ? ed.det?.catno || ed.catnoDc : ed ? mbCatalogo(ed) : '',
+    formato: ed?.dc ? (ed.det?.formati ?? []).join(', ') : ed ? mbFormato(ed) : '',
+    stampa: ed?.dc ? ed.det?.stampa || '' : ed ? mbStampa(ed, web.mb) : '',
+    genere: al?.primaryGenreName || (ed?.dc ? ed.det?.genere || '' : ''),
     prezzo_discogs: dc?.stato === 'ok' ? String(dc.prezzi?.[condPrezzo] ?? dc.prezzo) : '',
     tracce: tc?.stato === 'ok' ? tracceTesto(tc.tracce) : '',
   };
@@ -1021,12 +1054,13 @@ function mostraDati(nuovaScelta = true) {
     ${righe.join('')}${copEd}
     ${dc?.stato === 'carico' ? '<p class="muted web-nota">Cerco il prezzo su Discogs…</p>' : ''}
     ${tc?.stato === 'carico' ? '<p class="muted web-nota">Cerco le tracce…</p>' : ''}
+    ${ed?.dc && !ed.det ? '<p class="muted web-nota">Prendo i dati dell’edizione da Discogs…</p>' : ''}
     ${tc?.stato === 'no' ? '<p class="muted web-nota">Tracce non disponibili per questa scelta.</p>' : ''}
     ${dc?.stato === 'no' && !CHIEDI_CHIAVE.includes(dc.errore) ? `<p class="muted web-nota">Prezzo Discogs: ${esc(dc.messaggio || 'non disponibile.')}${dc.errore === 'impostazioni_venditore'
       ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">Apri le impostazioni venditore</a> <button type="button" class="link" id="discogs-riprova">Riprova</button>`
       : dc.url ? ` <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : ''}</p>` : ''}
     ${dc?.stato === 'no' && CHIEDI_CHIAVE.includes(dc.errore) ? formChiaveDiscogs(dc) : ''}
-    <p class="muted web-nota">${ed ? 'Dati dell’edizione scelta su MusicBrainz' : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
+    <p class="muted web-nota">${ed ? `Dati dell’edizione scelta su ${ed.dc ? 'Discogs' : 'MusicBrainz'}` : 'Dati di iTunes: l’etichetta è ricavata dai diritti, controllala'}${al?.primaryGenreName && ed ? ' · genere da iTunes' : ''}.</p>
     <button type="button" class="primary" id="web-applica">Inserisci i dati selezionati</button>`;
 }
 
@@ -1113,7 +1147,19 @@ $('#web-dati').addEventListener('click', async (e) => {
   for (const c of $('#web-dati').querySelectorAll('input[data-k]:checked')) fd[c.dataset.k].value = c.value;
   if ($('#web-cop-ed')?.checked && web.edizione) {
     btn.disabled = true; btn.textContent = 'Scarico la copertina…';
-    try { await usaCopertina(`https://coverartarchive.org/release/${web.edizione.id}/front-500`); }
+    try {
+      const ed = web.edizione;
+      if (ed.dc) {
+        const url = ed.det?.copertina || ed.copertina;
+        if (!url) throw new Error('nessuna');
+        const { data } = await sb.functions.invoke('discogs-collezione', { body: { azione: 'copertina', url } });
+        if (!(data instanceof Blob)) throw new Error('copertina');
+        newCoverBlob = await resizeImage(data, 800);
+        removeCover = false;
+        setCoverPreview(`<img src="${URL.createObjectURL(newCoverBlob)}" alt="">`);
+        $('#cover-remove').hidden = false;
+      } else await usaCopertina(`https://coverartarchive.org/release/${ed.id}/front-500`);
+    }
     catch { toast('Copertina dell’edizione non disponibile: usa iTunes o “Dal dispositivo”.'); }
   }
   webBox(false);

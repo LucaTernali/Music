@@ -1,5 +1,5 @@
 // Prezzo stimato Discogs per un'edizione.
-// Trova l'edizione su Discogs (collegamento in MusicBrainz, poi codice a barre, poi N. catalogo)
+// Trova l'edizione su Discogs (id Discogs se già noto, collegamento in MusicBrainz, poi codice a barre, poi N. catalogo)
 // e restituisce i prezzi suggeriti da Discogs per ogni condizione, senza centesimi.
 //
 // Accesso a Discogs: l'account collegato con "Collega Discogs" (OAuth, tabella "impostazioni"),
@@ -17,6 +17,7 @@ const IMPOSTAZIONI_VENDITORE = 'https://www.discogs.com/settings/seller';
 
 type Richiesta = {
   mbid?: string; // id dell'edizione su MusicBrainz
+  release?: number; // id dell'edizione su Discogs (se già nota)
   artista?: string;
   titolo?: string;
   catno?: string;
@@ -120,7 +121,7 @@ Deno.serve(async (req) => {
   try { q = await req.json(); } catch { return risposta({ errore: 'richiesta' }, 400); }
 
   try {
-    const id = (q.mbid ? await daMusicBrainz(q.mbid) : null) ?? (await cerca(q, token));
+    const id = (Number(q.release) > 0 ? Number(q.release) : null) ?? (q.mbid ? await daMusicBrainz(q.mbid) : null) ?? (await cerca(q, token));
     if (!id) return risposta({ errore: 'non_trovata', messaggio: 'Edizione non trovata su Discogs.' });
 
     const url = `https://www.discogs.com/release/${id}`;
