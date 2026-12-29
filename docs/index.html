@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.theme=t==='scuro'?'dark':'light'}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=2026.12.29-2">
+<link rel="stylesheet" href="style.css?v=2026.12.29-3">
 </head>
 <body>
 
@@ -107,7 +107,7 @@
           <div class="t-row">
             <div class="totale"><span class="t-nome">Acquistato</span><output class="t-val" id="tot-acquisto">0,00 €</output></div>
             <div class="totale"><span class="t-nome">Amazon</span><output class="t-val" id="tot-amazon">0,00 €</output></div>
-            <div class="totale"><span class="t-nome">Discogs</span><output class="t-val" id="tot-discogs">0,00 €</output></div>
+            <div class="totale"><span class="t-nome">Discogs <button type="button" class="link ricalcola" id="ricalcola-discogs" title="Ricalcola i prezzi Discogs di tutti i dischi" aria-label="Ricalcola i prezzi Discogs">↻</button></span><output class="t-val" id="tot-discogs">0,00 €</output></div>
           </div>
         </div>
       </div>
@@ -139,7 +139,7 @@
       </details>
     </section>
   </main>
-  <p class="version">Versione 2026.12.29-2</p>
+  <p class="version">Versione 2026.12.29-3</p>
 </div>
 
 <!-- ============ Scheda disco (sola lettura) ============ -->
@@ -320,6 +320,21 @@
   </div>
 </dialog>
 
+<dialog id="dlg-prezzi">
+  <div class="import">
+    <h2>Ricalcola i prezzi Discogs</h2>
+    <p id="pz-stato"></p>
+    <progress id="pz-barra" max="1" value="0" hidden></progress>
+    <div id="pz-riepilogo" class="pz-riepilogo"></div>
+    <label class="imp-opz" id="pz-backup-box"><input type="checkbox" id="pz-backup" checked> Scarica prima un Backup di quello che c’è ora</label>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost" id="pz-chiudi">Chiudi</button>
+      <button type="button" class="primary" id="pz-via">Ricalcola</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dlg-scan">
   <div class="import scan">
     <h2>Scansiona il disco</h2>
@@ -367,6 +382,6 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=2026.12.29-2"></script>
+<script type="module" src="app.js?v=2026.12.29-3"></script>
 </body>
 </html>

@@ -481,7 +481,7 @@ struct WebAlbumPicker: View {
                             + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(disco.tracce?.count ?? 0) brani)").foregroundColor(.secondary)
                     } else {
                         Text("\(Text(campo.rawValue + ":").bold()) \(nuovoValore)\(campo == .prezzoDiscogs ? " €" : "")")
-                            + Text(campo == .prezzoDiscogs ? "  (prezzo suggerito per \(prezzoDiscogsScelto?.condizione ?? "Near Mint"))" : "").foregroundColor(.secondary)
+                            + Text(campo == .prezzoDiscogs ? "  (prezzo suggerito per un disco Near Mint, in ottime condizioni)" : "").foregroundColor(.secondary)
                             + Text(uguale ? "  (già così)" : ora.isEmpty ? "" : "  (ora: \(ora))").foregroundColor(.secondary)
                     }
                 }
@@ -574,8 +574,8 @@ struct WebAlbumPicker: View {
     }
 
     private var esitoDiscogs: DiscogsEsito? { edizione.flatMap { discogs[$0.id] } }
-    /// Prezzo Discogs per le Condizioni del disco (Near Mint se non indicate)
-    private var prezzoDiscogsScelto: (prezzo: Int, condizione: String)? { esitoDiscogs?.prezzo(per: disco.condizioni) }
+    /// Prezzo Discogs sempre Near Mint: valore di un disco in ottime condizioni, qualunque sia la condizione della copia
+    private var prezzoDiscogsScelto: (prezzo: Int, condizione: String)? { esitoDiscogs?.prezzo(per: "Near Mint") }
 
     /// La prima volta (o se Discogs la rifiuta) chiede la chiave personale Discogs.
     /// La prima volta (o se Discogs rifiuta l'accesso) propone "Collega il tuo account Discogs".
@@ -662,7 +662,7 @@ struct WebAlbumPicker: View {
     private func caricaDiscogs(_ e: MBEdizione) async {
         guard discogs[e.id] == nil, !discogsInCorso.contains(e.id) else { return }
         discogsInCorso.insert(e.id)
-        let esito = await Discogs.prezzo(e, condizione: disco.condizioni)
+        let esito = await Discogs.prezzo(e, condizione: "Near Mint")
         discogs[e.id] = esito
         discogsInCorso.remove(e.id)
         // Spunta il prezzo solo se il campo è vuoto (le altre spunte restano come le hai lasciate)

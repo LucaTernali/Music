@@ -944,9 +944,9 @@ async function prezzoDiscogs(ed) {
   try {
     const { data, error } = await sb.functions.invoke('discogs-prezzo', {
       body: ed.dc
-        ? { release: ed.release, artista: ed.artista || fd.artista.value.trim(), titolo: ed.title, catno: ed.catnoDc, condizione: fd.condizioni.value || 'Near Mint' }
+        ? { release: ed.release, artista: ed.artista || fd.artista.value.trim(), titolo: ed.title, catno: ed.catnoDc, condizione: 'Near Mint' }
         : { mbid: ed.id, artista: ed['artist-credit']?.[0]?.name || fd.artista.value.trim(), titolo: ed.title,
-            catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed), condizione: fd.condizioni.value || 'Near Mint' },
+            catno: mbCatalogo(ed), barcode: ed.barcode || '', formato: mbFormato(ed), condizione: 'Near Mint' },
     });
     if (error) throw error;
     web.discogs[ed.id] = data?.prezzo != null ? { stato: 'ok', ...data } : { stato: 'no', ...data };
@@ -1019,8 +1019,8 @@ function mostraDati(nuovaScelta = true) {
   caricaTracce();
   const tc = web.tracce[ed ? `mb:${ed.id}` : `it:${al.collectionId}`];
   const dc = ed ? web.discogs[ed.id] : null;
-  // Prezzo della condizione scelta nel modulo (Near Mint se vuota)
-  const cond = fd.condizioni.value || 'Near Mint';
+  // Sempre il prezzo Near Mint: valore di un disco in ottime condizioni, qualunque sia la condizione della copia
+  const cond = 'Near Mint';
   const condPrezzo = dc?.prezzi?.[cond] != null ? cond : dc?.condizione;
   const nuovo = !editingDisco;
   const v = {
@@ -1043,7 +1043,7 @@ function mostraDati(nuovaScelta = true) {
     const mostra = k === 'tracce'
       ? `${tc.tracce.length} brani${durataTotale(tc.tracce) ? ` · ${durataTesto(durataTotale(tc.tracce))}` : ''} <span class="muted">(da ${tc.fonte})</span>
          <details class="web-tracce"><summary>vedi</summary>${tabellaTracce(tc.tracce)}</details>`
-      : k === 'prezzo_discogs' ? `${x} € <span class="muted">(prezzo suggerito per ${esc(condPrezzo || 'Near Mint')}${fd.condizioni.value ? '' : ': indica le Condizioni del disco per un prezzo più preciso'})</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
+      : k === 'prezzo_discogs' ? `${x} € <span class="muted">(prezzo suggerito da Discogs per un disco Near Mint, in ottime condizioni)</span> <a href="${esc(dc.url)}" target="_blank" rel="noopener">vedi su Discogs</a>` : esc(x);
     return `<label class="web-campo"><input type="checkbox" data-k="${k}" value="${esc(x)}" ${spunta && !uguale ? 'checked' : ''} ${uguale ? 'disabled' : ''}>
       <span><b>${nomi[k]}:</b> ${mostra}${ora && !uguale ? ` <span class="muted">(ora: ${esc(k === 'tracce' ? `${ora.split('\n').length} brani` : ora)})</span>` : ''}${uguale ? ' <span class="muted">(già così)</span>' : ''}</span></label>`;
   });
@@ -1105,8 +1105,6 @@ async function usaCopertina(url) {
   $('#cover-remove').hidden = false;
 }
 
-// Cambiando le Condizioni del disco cambia anche il prezzo Discogs proposto
-fd.condizioni.addEventListener('change', () => { if (!$('#itunes-box').hidden && web.edizione) mostraDati(false); });
 
 $('#mb-list').addEventListener('click', (e) => {
   if (e.target.id === 'mb-riprova') mostraEdizioni(fd.artista.value.trim(), fd.titolo.value.trim());
@@ -2640,3 +2638,73 @@ $('#scan-risultati').addEventListener('click', (e) => {
   const b = e.target.closest('.scan-ris');
   if (b) usaEdizioneScan(scan.risultati[+b.dataset.i]);
 });
+
+// ---------------- Ricalcola i prezzi Discogs (Near Mint) di tutti i dischi ----------------
+const pz = { inCorso: false, stop: false };
+const euroPz = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }));
+function apriPrezzi() {
+  const n = dischi.length;
+  $('#pz-stato').textContent = n
+    ? `Ricalcolo il prezzo stimato Discogs di ${nDischi(n)}: sempre il prezzo Near Mint (disco in ottime condizioni), arrotondato all’euro. `
+      + `Cerco ogni disco su Discogs con N. catalogo, artista, titolo e formato. Ci vuole ${((m) => (m === 1 ? 'circa un minuto' : `circa ${m} minuti`))(Math.max(1, Math.round(n * 2.4 / 60)))}: puoi interrompere quando vuoi.`
+    : 'Non hai ancora dischi.';
+  $('#pz-riepilogo').innerHTML = '';
+  $('#pz-barra').hidden = true;
+  $('#pz-backup-box').hidden = !n;
+  $('#pz-via').hidden = !n; $('#pz-via').textContent = 'Ricalcola'; $('#pz-via').disabled = false;
+  $('#dlg-prezzi').showModal();
+}
+async function ricalcolaPrezzi() {
+  pz.inCorso = true; pz.stop = false;
+  const via = $('#pz-via');
+  via.textContent = 'Interrompi';
+  $('#pz-backup-box').hidden = true;
+  const barra = $('#pz-barra');
+  try {
+    if ($('#pz-backup').checked) {
+      $('#pz-stato').textContent = 'Scarico il Backup…';
+      if (!(await scaricaBackup())) throw new Error('il Backup non è riuscito, quindi non ho cambiato niente');
+    }
+    const elenco = [...dischi];
+    barra.max = elenco.length; barra.value = 0; barra.hidden = false;
+    const cambiati = [], nonTrovati = [];
+    let uguali = 0;
+    for (const d of elenco) {
+      if (pz.stop) break;
+      $('#pz-stato').textContent = `${barra.value + 1} di ${elenco.length}: ${d.artista} – ${d.titolo}`;
+      await turnoDiscogs(2400); // fino a 3 richieste a Discogs per disco
+      const { data, error } = await sb.functions.invoke('discogs-prezzo', {
+        body: { artista: d.artista, titolo: d.titolo, catno: d.numero_catalogo || '', formato: d.formato || '', condizione: 'Near Mint' },
+      });
+      if (error) { nonTrovati.push(d); barra.value++; continue; }
+      if (['manca_chiave', 'chiave_non_valida', 'impostazioni_venditore'].includes(data?.errore)) throw new Error(data.messaggio);
+      const nuovo = data?.prezzi?.['Near Mint'] ?? data?.prezzo;
+      if (nuovo == null) { nonTrovati.push(d); barra.value++; continue; }
+      if (Number(d.prezzo_discogs) === Number(nuovo)) uguali++;
+      else {
+        const { error: e2 } = await sb.from('dischi').update({ prezzo_discogs: nuovo }).eq('id', d.id);
+        if (e2) throw new Error(errText(e2));
+        cambiati.push({ d, prima: d.prezzo_discogs, dopo: nuovo });
+        d.prezzo_discogs = nuovo;
+      }
+      barra.value++;
+    }
+    renderDischi();
+    $('#pz-stato').textContent = `${pz.stop ? 'Interrotto' : 'Fatto'}: ${cambiati.length} prezzi aggiornati, ${uguali} già giusti, ${nonTrovati.length} non trovati su Discogs.`;
+    $('#pz-riepilogo').innerHTML =
+      (cambiati.length ? `<details open><summary>Aggiornati (${cambiati.length})</summary><ul>${cambiati.map((c) => `<li>${esc(c.d.artista)} – ${esc(c.d.titolo)}: ${esc(euroPz(c.prima) || '—')} → <b>${esc(euroPz(c.dopo))}</b></li>`).join('')}</ul></details>` : '')
+      + (nonTrovati.length ? `<details><summary>Non trovati (${nonTrovati.length}): il prezzo è rimasto com’era</summary><ul>${nonTrovati.map((d) => `<li>${esc(d.artista)} – ${esc(d.titolo)}</li>`).join('')}</ul></details>` : '');
+  } catch (e) {
+    renderDischi();
+    $('#pz-stato').textContent = `Ricalcolo interrotto: ${e.message}`;
+  } finally {
+    pz.inCorso = false;
+    via.hidden = true;
+  }
+}
+$('#ricalcola-discogs').addEventListener('click', apriPrezzi);
+$('#pz-via').addEventListener('click', () => {
+  if (pz.inCorso) { pz.stop = true; $('#pz-via').disabled = true; $('#pz-via').textContent = 'Interrompo…'; return; }
+  ricalcolaPrezzi();
+});
+$('#pz-chiudi').addEventListener('click', () => { pz.stop = true; $('#dlg-prezzi').close(); });

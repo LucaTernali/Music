@@ -1,6 +1,6 @@
 // Prezzo stimato Discogs per un'edizione.
 // Trova l'edizione su Discogs (id Discogs se già noto, collegamento in MusicBrainz, poi codice a barre, poi N. catalogo)
-// e restituisce i prezzi suggeriti da Discogs per ogni condizione, senza centesimi.
+// e restituisce i prezzi suggeriti da Discogs per ogni condizione, arrotondati all'euro.
 //
 // Accesso a Discogs: l'account collegato con "Collega Discogs" (OAuth, tabella "impostazioni"),
 // oppure una chiave personale incollata nell'app, oppure il segreto DISCOGS_TOKEN su Supabase.
@@ -66,7 +66,7 @@ async function daMusicBrainz(mbid: string): Promise<number | null> {
 const formatoDiscogs = (f?: string) =>
   !f ? '' : /vinile/i.test(f) ? 'Vinyl' : /cd/i.test(f) ? 'CD' : /cassetta/i.test(f) ? 'Cassette' : '';
 
-/** Cerca l'edizione su Discogs: prima il codice a barre, poi il N. catalogo (sempre con artista e formato). */
+/** Cerca l'edizione su Discogs: prima il codice a barre, poi il N. catalogo, poi il titolo (sempre con artista e formato). */
 async function cerca(q: Richiesta, token: string): Promise<number | null> {
   const base = new URLSearchParams({ type: 'release', per_page: '5' });
   if (q.artista) base.set('artist', q.artista);
@@ -77,6 +77,8 @@ async function cerca(q: Richiesta, token: string): Promise<number | null> {
   for (const c of (q.catno ?? '').split(' / ').map((s) => s.trim()).filter(Boolean)) {
     tentativi.push({ catno: c, ...(q.titolo ? { release_title: q.titolo } : {}) });
   }
+  // ultimo tentativo: solo artista e titolo (per i dischi senza codice a barre né N. catalogo)
+  if (q.titolo) tentativi.push({ release_title: q.titolo });
   for (const t of tentativi) {
     const p = new URLSearchParams(base);
     for (const [k, v] of Object.entries(t)) p.set(k, v);
@@ -128,8 +130,8 @@ Deno.serve(async (req) => {
     const diagnosi: string[] = [`release ${id} (accesso ${token.startsWith('OAuth') ? 'OAuth' : 'chiave'})`];
     const sugg = await discogs(`/marketplace/price_suggestions/${id}`, token, diagnosi).finally(() => console.log('diagnosi', JSON.stringify(diagnosi)));
     // Discogs dà un prezzo suggerito per ogni condizione (da Mint a Poor):
-    // li restituisco tutti con i nomi usati dall'app, senza centesimi; l'app sceglie quello
-    // della condizione del disco (Near Mint se non è indicata).
+    // li restituisco tutti con i nomi usati dall'app, arrotondati all'euro; l'app usa Near Mint
+    // (valore di un disco in ottime condizioni, qualunque sia la condizione della propria copia).
     const NOMI: [RegExp, string][] = [[/^Mint/, 'Mint'], [/^Near Mint/, 'Near Mint'], [/\(VG\+\)/, 'VG+'],
       [/\(VG\)/, 'VG'], [/^Good \(G\)/, 'Good'], [/^Fair/, 'Fair'], [/^Poor/, 'Poor']];
     const prezzi: Record<string, number> = {};
@@ -137,7 +139,7 @@ Deno.serve(async (req) => {
     for (const [chiave, x] of Object.entries(sugg ?? {}) as [string, any][]) {
       const v = Number(x?.value);
       const nome = NOMI.find(([re]) => re.test(chiave))?.[1];
-      if (nome && Number.isFinite(v) && v > 0) { prezzi[nome] = Math.trunc(v); valuta = x?.currency ?? valuta; }
+      if (nome && Number.isFinite(v) && v > 0) { prezzi[nome] = Math.round(v); valuta = x?.currency ?? valuta; }
     }
     const condizione = q.condizione && prezzi[q.condizione] != null ? q.condizione : 'Near Mint';
     if (prezzi[condizione] == null) {

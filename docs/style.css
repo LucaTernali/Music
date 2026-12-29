@@ -486,3 +486,9 @@ fieldset.formati legend{padding:0;margin-bottom:6px;font-size:inherit}
   #dlg-scan .import{max-height:100dvh;padding:16px}
   .scan-video{height:min(42vh,75vw)}
 }
+
+/* Ricalcola prezzi Discogs */
+.totale .ricalcola{min-height:0;font-size:14px;padding:0 2px;line-height:1;vertical-align:baseline;cursor:pointer}
+.pz-riepilogo{max-height:45vh;overflow:auto}
+.pz-riepilogo ul{margin:6px 0 10px;padding-left:20px}
+.pz-riepilogo li{margin:2px 0}
