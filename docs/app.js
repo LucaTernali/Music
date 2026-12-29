@@ -482,13 +482,13 @@ function viewDisco(d) {
     d.condizioni ? `<span class="tag">${esc(d.condizioni)}</span>` : '',
     d.stato_acquisto ? `<span class="tag">${esc(d.stato_acquisto)}</span>` : '',
   ].join('');
-  // Righe della scheda: ogni gruppo va a capo; i campi vuoti non si mostrano
+  // Righe della scheda: ogni gruppo va a capo
   const righe = [
     [['Edizione', d.stampa], ['Etichetta', d.etichetta], ['Stato', d.stato]],
     [['Acquistato il', fmtData(d.data_acquisto)], ['N. catalogo', d.numero_catalogo], ['Posizione', d.posizione]],
     [['Prezzo acquisto', fmtPrezzo(d.prezzo)], ['Prezzo riferimento Amazon', fmtPrezzo(d.prezzo_amazon)], ['Prezzo stimato Discogs', fmtPrezzo(d.prezzo_discogs)]],
-  ].map((r) => r.filter(([, v]) => v)).filter((r) => r.length);
-  $('#view-dl').innerHTML = righe.map((r) => `<div class="riga">${r.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</div>`).join('');
+  ]; // tutti i campi sempre al loro posto: se vuoti mostrano —
+  $('#view-dl').innerHTML = righe.map((r) => `<div class="riga">${r.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd${v ? '' : ' class="muted"'}>${esc(v || '—')}</dd></div>`).join('')}</div>`).join('');
   $('#view-note-box').hidden = !d.note;
   $('#view-note').textContent = d.note ?? '';
   $('#view-annot-box').hidden = !d.annotazioni;
